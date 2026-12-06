@@ -2790,3 +2790,6 @@ html.tk-picking .fb-btn{display:none}
 .doc-zoom{display:inline-flex;gap:4px}
 .doc-zoom[hidden]{display:none}
 .doc-body:not(.xls){align-items:safe center}
+/* the Android app's "+" (from a widget): a new task or a new event */
+.new-dlg .new-acts{display:grid;gap:10px;margin:8px 0 12px}
+.new-dlg .new-acts .btn{min-height:52px;font-size:17px}

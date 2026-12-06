@@ -3,6 +3,8 @@ const $ = s => document.querySelector(s);
 /* office screen ("מסך משרד"): ?tv=1 in the address, or signed in as a "צופה" — the app shows only the big rotating screen */
 var TV = /[?&]tv=1\b/.test(location.search);
 var BETA = /\/beta\//.test(location.pathname);   // the test copy (…/beta/): marked in the header, its own cache
+// inside the Android app (APK — android-app/): the same app, plus widgets on the home screen and the phone's own notifications
+var NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 
 /* ================= seed lists ================= */
 const SEED = {
@@ -938,7 +940,7 @@ function renderStats(){
   });
   $("#cnt").textContent = events.length? "("+open+"/"+events.length+")":"";   // open out of all, like the tasks tab
 }
-function renderAll(){ normAll(); if(typeof paintUnitsCfg==="function") paintUnitsCfg(); paintRows(); renderFilters(); renderList(); renderStats(); renderMgr(); if(!$("#viewDash").hidden) renderDash(); if(!$("#viewCal").hidden) renderCal(); updateBadge(); paintNewCount(); }
+function renderAll(){ normAll(); if(typeof widgetsSoon==="function") widgetsSoon(); if(typeof paintUnitsCfg==="function") paintUnitsCfg(); paintRows(); renderFilters(); renderList(); renderStats(); renderMgr(); if(!$("#viewDash").hidden) renderDash(); if(!$("#viewCal").hidden) renderCal(); updateBadge(); paintNewCount(); }
 $("#q").oninput=renderList; $("#fType").onchange=renderList; $("#fLoc").onchange=renderList;
 
 /* ================= dashboard ================= */
@@ -2338,7 +2340,7 @@ $("#wipeAll").onclick=async()=>{
 };
 
 /* ================= version ================= */
-const APP_VER="3.82", APP_DATE="22/11/2026";
+const APP_VER="3.83", APP_DATE="06/12/2026";
 // the beta: under the chip, the version everyone has (the site's own version.txt) and the one running here
 if(BETA){ const l=$("#verMain"), paint=v=>{ l.hidden=false; l.textContent="לכולם "+(v||"?")+" · אצלי "+APP_VER;
     l.classList.toggle("diff", !!v && v!==APP_VER); l.title = !v ? "לא הצלחתי לבדוק מה יש לכולם" : v===APP_VER ? "לכולם יש את אותה גרסה" : "בבטא יש גרסה שעוד לא פורסמה לכולם"; };
@@ -5710,7 +5712,7 @@ function tkPickPaint(){
   ["#tkPickWa","#tkPickMail","#tkPickShare","#tkPickCopy"].forEach(s=>$(s).disabled=!n);
   $("#tkPickShare").hidden=!navigator.share;
 }
-{ const rt=renderTasks; renderTasks=function(){ const r=safely("tasks",()=>rt.apply(this,arguments)); safely("pick",tkPickPaint); return r; }; }   // a failure here never stops the caller
+{ const rt=renderTasks; renderTasks=function(){ const r=safely("tasks",()=>rt.apply(this,arguments)); safely("pick",tkPickPaint); widgetsSoon(); return r; }; }   // a failure here never stops the caller
 $("#tkList").addEventListener("click",e=>{ if(!tkPick) return; const c=e.target.closest(".tk[data-id]"); if(!c) return;
   e.preventDefault(); e.stopPropagation(); const id=c.dataset.id; tkPick.has(id) ? tkPick.delete(id) : tkPick.add(id); tkPickPaint(); }, true);
 $("#tkPickBtn").onclick=()=>{ if(!isManager() || isViewer()) return; tkPick = tkPick ? null : new Set(); tkPickPaint(); if(tkPick) toast("סמן את המשימות לשליחה"); };
@@ -5789,4 +5791,71 @@ async function viewDoc(m, rec, url, ty){
   }catch(e){ fail(ty==="application/pdf" ? "לא הצלחתי להציג את ה-PDF" : "לא הצלחתי להציג את הקובץ"); }
 }
 $("#docClose").onclick=()=>$("#dlgDoc").close();
+
+/* ===== the Android app (APK): home-screen widgets, links from them and from notifications, the phone's notification channels.
+   The widgets get a small summary written here (Capacitor plugin "Widgets", android-app/…/WidgetsPlugin.java) whenever the
+   lists change; a tap on a widget opens "ogglog://open?…" and nativeOpen() shows that screen. Nothing of this runs in a browser. */
+var widgetsT=null;
+function widgetsSoon(){ if(!NATIVE) return; clearTimeout(widgetsT); widgetsT=setTimeout(()=>safely("widgets",widgetsPush),1500); }
+function widgetsPush(){
+  const W=window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Widgets; if(!W) return;
+  const today=ymd(new Date()), mine=tasks.filter(t=>!t.priv && tkOpen(t) && isMine(t));
+  const due=mine.filter(t=>t.due && t.due<=today).sort((a,b)=>String(a.due).localeCompare(String(b.due)));
+  const item=t=>({id:t.id, no:t.no||0, t:String(t.title||"").slice(0,60), d:t.due ? (t.due<today?"באיחור":"היום") : ""});
+  const G=unitsParse(lists._units), groups=G.map(g=>{ const I=g.units.map(u=>unitInfo(u));
+    return {g:g.g.split(/\s+/).pop(), ok:I.filter(x=>x.st!=="down" && x.st!=="stop").length, total:I.length, down:I.filter(x=>x.st==="down").length}; });
+  const ev=events.filter(isOpen).sort((a,b)=>String(b.when||"").localeCompare(String(a.when||"")));
+  const data={ me:myName()||"", mineOpen:mine.length, today:{n:due.length, items:due.slice(0,4).map(item)},
+    units:{title:G.length ? unitsTitle() : "", groups},
+    events:{open:ev.length, items:ev.slice(0,3).map(e=>({id:e.id, no:e.no||0, t:String(e.title||e.desc||"").slice(0,60), w:fmtWhen(e.when||"")}))},
+    at:new Date().toTimeString().slice(0,5) };
+  W.update({json:JSON.stringify(data)}).catch(()=>{});
+}
+// "+" from a widget: a new task or a new event
+function nativeChooser(){ const d=$("#dlgNew"); if(!d) return; if(!d.open) d.showModal(); }
+function nativeNew(kind){
+  document.querySelectorAll("dialog[open]").forEach(x=>x.close());
+  if(kind==="task"){ goTasks({}); openTaskForm(null); }
+  else if(kind==="event"){ resetForm(); show("New"); window.scrollTo({top:0}); }
+  else nativeChooser();
+}
+function nativeOpen(url){
+  let u; try{ u=new URL(url); }catch(e){ return; } const q=u.searchParams;
+  const sp=$("#splash"); if(sp && !sp.hidden && window.splashEnter && !$("#spEnter").hidden) window.splashEnter();   // past the opening screen
+  if(q.get("task")) return showTaskSoon(q.get("task"));
+  if(q.get("new")) return nativeNew(q.get("new"));
+  if(q.get("units")){ document.querySelectorAll("dialog[open]").forEach(x=>x.close()); $("#tabDash").click(); setTimeout(()=>{ const b=$("#dUnits .un-open"); if(b) b.click(); },300); return; }
+  if(q.get("search")==="events"){ document.querySelectorAll("dialog[open]").forEach(x=>x.close()); show("List"); setTimeout(()=>{ const i=$("#q"); if(i){ i.scrollIntoView({block:"center"}); i.focus(); } },250); return; }
+  if(q.get("event")){ const id=q.get("event"); show("List"); setTimeout(()=>{ const a=document.querySelector('#viewList .ev[data-id="'+id+'"]');
+      if(a){ a.classList.add("flash"); setTimeout(()=>a.classList.remove("flash"),2200); a.scrollIntoView({block:"center"}); } },300); return; }
+  const v=q.get("view"); if(v==="Tasks"){ if(q.get("mine") && typeof showMyTasks==="function") showMyTasks(); else $("#tabTasks").click(); }
+  else if(v==="List") $("#tabList").click(); else if(v==="Dash") $("#tabDash").click();
+}
+if($("#dlgNew")){ $("#nwTask").onclick=()=>nativeNew("task"); $("#nwEvent").onclick=()=>nativeNew("event"); $("#nwClose").onclick=()=>$("#dlgNew").close(); }
+if(NATIVE){
+  document.documentElement.classList.add("native");
+  const P=window.Capacitor.Plugins, App=P.App, PN=P.PushNotifications;
+  if(App){ App.addListener("appUrlOpen",e=>setTimeout(()=>nativeOpen(e.url),400));
+    App.getLaunchUrl().then(r=>{ if(r && r.url) setTimeout(()=>nativeOpen(r.url),900); }).catch(()=>{});
+    App.addListener("resume",()=>widgetsSoon()); }
+  if(PN){
+    // the phone's notification kinds — each person can change the sound of each in the phone's settings
+    [["urgent","דחוף ותקלות",5],["tasks","משימות",4],["reminders","תזכורות",4],["events","אירועים ביומן",3],["updates","עדכונים",2]]
+      .forEach(([id,name,importance])=>PN.createChannel({id,name,importance,visibility:1,vibration:importance>=4,lights:importance>=4}).catch(()=>{}));
+    PN.addListener("pushNotificationActionPerformed",a=>{ const d=(a && a.notification && a.notification.data)||{};
+      setTimeout(()=>{ if(d.tid) showTaskSoon(String(d.tid)); else if(d.open) nativeOpen(d.open); else if(String(d.tag||"").startsWith("ogg-new")) show("List"); },600); });
+  }
+  widgetsSoon();
+  // a newer APK (app/version.json on the site, written with each new Android build): offered once a day, installed from the browser
+  const W=P.Widgets;
+  if(App && W) setTimeout(async()=>{ try{
+    const info=await App.getInfo(), r=await fetch("app/version.json?t="+Date.now(),{cache:"no-store"}); if(!r.ok) return;
+    const v=await r.json(), have=+info.build||0;
+    if(!(v && +v.code>have && /^https:\/\//.test(v.url||""))) return;
+    let asked=""; try{ asked=localStorage.getItem("ogg-apk-asked")||""; }catch(e){}
+    if(asked===String(v.code)+"|"+ymd(new Date())) return;
+    try{ localStorage.setItem("ogg-apk-asked", String(v.code)+"|"+ymd(new Date())); }catch(e){}
+    toast("📲 גרסה חדשה של האפליקציה ("+(v.name||v.code)+")",{label:"להתקנה", fn:()=>W.openExternal({url:v.url})});
+  }catch(e){} },6000);
+}
 

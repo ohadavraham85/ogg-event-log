@@ -605,7 +605,9 @@
 
     // device notifications for new events (while the app is open or in the background)
     const nt=mk("div","cloud-notif");
-    if(!("Notification" in window)){
+    if(window.NATIVE){
+      nt.appendChild(mk("p","hint","📱 באפליקציה: אירועים חדשים, משימות ותזכורות מגיעים כהתראות של הטלפון — הפעל למטה \"התראות פוש\"."));
+    } else if(!("Notification" in window)){
       nt.appendChild(mk("p","hint","התראות במכשיר לא נתמכות בדפדפן הזה. באייפון — רק כשהאפליקציה מותקנת במסך הבית."));
     } else if(Notification.permission==="granted"){
       nt.appendChild(mk("p","hint","🔔 התראות במכשיר פעילות: כשמישהו רושם אירוע חדש תופיע התראה, גם כשהאפליקציה ברקע."));
@@ -956,12 +958,25 @@
      push/<token> with its owner's mail and the manager's "every task" setting; the function sends what the 📨 list would show. */
   const K_PUSH="ogg-push-token"; let unsubPushDoc=null;
   let pushSup=null;
+  // the Android app (APK): the phone's own notifications (FCM through the app), not the browser's
+  const PN = window.NATIVE && window.Capacitor && window.Capacitor.Plugins ? window.Capacitor.Plugins.PushNotifications : null;
+  let nativePush=null;                                    // this APK was built with the phone's notifications set up
   async function pushSupported(){
+    if(PN){ if(nativePush===null){ try{ nativePush=!!(await window.Capacitor.Plugins.Widgets.info()).push; }catch(e){ nativePush=false; } } return nativePush; }
     if(pushSup===null) pushSup=!!(window.FIREBASE_VAPID_KEY && "serviceWorker" in navigator && "Notification" in window && F && F.messagingSupported
                                   && await F.messagingSupported().catch(()=>false));
     return pushSup;
   }
-  const pushOn=()=>!!get(K_PUSH) && "Notification" in window && Notification.permission==="granted";
+  const pushOn=()=>!!get(K_PUSH) && (PN ? true : "Notification" in window && Notification.permission==="granted");
+  const notifPerm=()=>PN ? (get(K_PUSH) ? "granted" : "default") : ("Notification" in window ? Notification.permission : "denied");
+  async function nativeToken(ask){                       // permission, then the phone's FCM token
+    let st=await PN.checkPermissions().catch(()=>({receive:"denied"}));
+    if(st.receive!=="granted" && ask) st=await PN.requestPermissions().catch(()=>({receive:"denied"}));
+    if(st.receive!=="granted"){ pushErr="ההתראות חסומות לאפליקציה — הגדרות הטלפון ← אפליקציות ← יומן אירועים ← התראות"; return ""; }
+    return await new Promise(res=>{ let done=false; const end=v=>{ if(done) return; done=true; res(v); };
+      PN.addListener("registration",t=>end(t && t.value || "")); PN.addListener("registrationError",e=>{ pushErr="הרישום להתראות נכשל ("+((e && e.error)||"?")+")"; end(""); });
+      PN.register().catch(e=>{ pushErr="הרישום להתראות נכשל ("+((e && e.message)||"?")+")"; end(""); }); setTimeout(()=>end(""),15000); });
+  }
   /* a write straight to the cloud's REST door — when the Firestore library itself is stuck ("INTERNAL ASSERTION FAILED:
      Unexpected state", a known bug of the library when the app is open in more than one tab / the beta and the regular copy
      at once). Same rules apply: it is signed in as me, and _upd is set by the server ("stamped"). */
@@ -982,20 +997,23 @@
   let pushErr="";                                         // why the last try failed — shown to the user
   async function pushRegister(ask){
     pushErr="";
-    if(!me || role==="viewer" || !(await pushSupported())){ pushErr="הדפדפן הזה לא תומך בפוש"; return false; }
+    if(!me || role==="viewer" || !(await pushSupported())){ pushErr = PN ? "התראות בגרסה הזו של האפליקציה עוד לא מוכנות — יגיעו בעדכון" : "הדפדפן הזה לא תומך בפוש"; return false; }
+    let tok="";
+    if(PN){ tok=await nativeToken(ask); if(!tok){ if(!pushErr) pushErr="לא התקבל מזהה התראות מהטלפון"; return false; } }
+    else {
     if(ask && Notification.permission==="default"){ try{ await Notification.requestPermission(); }catch(e){} }
     if(Notification.permission!=="granted"){ if(Notification.permission==="denied") put(K_PUSH,null);
       pushErr = Notification.permission==="denied" ? "ההתראות חסומות בדפדפן — הגדרות האתר ← התראות ← אפשר" : "לא אושרה הרשאה להתראות"; return false; }
-    let tok="";
     try{
       const reg=await navigator.serviceWorker.ready;
       tok=await F.getToken(F.getMessaging(app),{vapidKey:window.FIREBASE_VAPID_KEY, serviceWorkerRegistration:reg});
     }catch(e){ pushErr="הרישום לשירות הפוש נכשל ("+((e && (e.code||e.message))||"?")+")"; return false; }
+    }
     if(!tok){ pushErr="שירות הפוש לא החזיר מזהה למכשיר"; return false; }
     try{
       const old=get(K_PUSH);
       if(old && old!==tok) F.deleteDoc(F.doc(db,"push",old)).catch(()=>{});
-      const data={token:tok, mail:me, all:get("ogg-news-all")!=="0", ua:navigator.userAgent.slice(0,120), _by:me};
+      const data={token:tok, mail:me, all:get("ogg-news-all")!=="0", ua:navigator.userAgent.slice(0,120), _by:me, platform:PN?"android":"web"};   // the server sends each its own kind
       try{ await F.setDoc(F.doc(db,"push",tok),Object.assign({_upd:F.serverTimestamp()},data)); }
       catch(e){ if(!sdkStuck(e)) throw e; await restSet("push", tok, data); }   // the library is stuck: the same write by the REST door
     }catch(e){ pushErr = e && e.code==="permission-denied" ? "כללי האבטחה בענן עוד לא מאפשרים (צריך לפרסם את הכללים עם push)" : "השמירה בענן נכשלה ("+((e && (e.code||e.message))||"?")+")"; return false; }
@@ -1005,7 +1023,7 @@
     const tok=get(K_PUSH); put(K_PUSH,null);
     if(!tok) return;
     try{ await F.deleteDoc(F.doc(db,"push",tok)); }catch(e){}
-    try{ await F.deleteToken(F.getMessaging(app)); }catch(e){}
+    try{ if(PN) await PN.unregister(); else await F.deleteToken(F.getMessaging(app)); }catch(e){}
   }
   window.cloudPushPrefs=()=>{ if(me && get(K_PUSH)) pushRegister(false); };   // the manager's "every task" setting changed
   function paintPush(pb){
@@ -1034,7 +1052,7 @@
       const b=mk("button","btn","כבה פוש במכשיר הזה"); b.type="button";
       b.onclick=async()=>{ b.disabled=true; await pushOff(); paintPush(pb); toast("התראות הפוש כובו במכשיר הזה"); };
       row.append(ts,b); pb.appendChild(row);
-    } else if(Notification.permission!=="denied"){
+    } else if(notifPerm()!=="denied"){
       pb.appendChild(mk("p","hint","📱 התראות פוש לטלפון: הודעה על שינוי במשימות שלך, של המחלקה ושפתחת — גם כשהאפליקציה סגורה."+(ios?" באייפון — רק מהאפליקציה שהותקנה במסך הבית.":"")));
       const b=mk("button","btn primary","הפעל התראות פוש"); b.type="button";
       b.onclick=async()=>{ b.disabled=true; const ok=await pushRegister(true);
