@@ -2340,7 +2340,7 @@ $("#wipeAll").onclick=async()=>{
 };
 
 /* ================= version ================= */
-const APP_VER="3.91", APP_DATE="06/12/2026";
+const APP_VER="3.92", APP_DATE="06/12/2026";
 // the beta: under the chip, the version everyone has (the site's own version.txt) and the one running here
 if(BETA){ const l=$("#verMain"), paint=v=>{ l.hidden=false; l.textContent="לכולם "+(v||"?")+" · אצלי "+APP_VER;
     l.classList.toggle("diff", !!v && v!==APP_VER); l.title = !v ? "לא הצלחתי לבדוק מה יש לכולם" : v===APP_VER ? "לכולם יש את אותה גרסה" : "בבטא יש גרסה שעוד לא פורסמה לכולם"; };
@@ -5813,7 +5813,11 @@ function widgetsPush(){
   const rank={late:0,today:1,soon:2,none:3}, hasRem=t=>typeof remOf==="function" && !!remOf(t.id);
   const list=mine.slice().sort((a,b)=>rank[kind(a)]-rank[kind(b)] || String(a.due||"9").localeCompare(String(b.due||"9")) || (b.no||0)-(a.no||0)).slice(0,60)
     .map(t=>({id:t.id, no:t.no||0, t:String(t.title||"").slice(0,70), k:kind(t), d:t.due?dmy(t.due).slice(0,5):"", p:prioOf(t), s:tkStat(t),
-      w:(t.ppl||[])[0]||((t.depts||[])[0]||""), r:hasRem(t)}));
+      w:(t.ppl||[])[0]||((t.depts||[])[0]||""), r:hasRem(t)}))
+    // and my latest completed tasks (the widget's "הושלמו" chip): newest first, with when and by whom
+    .concat(tasks.filter(t=>!t.priv && !tkOpen(t) && isMine(t)).sort((a,b)=>String(b.doneAt||"").localeCompare(String(a.doneAt||""))).slice(0,30)
+      .map(t=>({id:t.id, no:t.no||0, t:String(t.title||"").slice(0,70), k:"done", x:true, d:t.doneAt?dmy(String(t.doneAt).slice(0,10)).slice(0,5):"",
+        p:prioOf(t), s:"הושלמה", w:t.doneBy||(t.ppl||[])[0]||"", r:false})));
   const data={ me:myName()||"", mineOpen:mine.length, today:{n:due.length, items:due.slice(0,4).map(item)}, tasks:list,
     units:{title:G.length ? unitsTitle() : "", groups},
     events:{open:ev.length, items:ev.slice(0,3).map(e=>({id:e.id, no:e.no||0, t:String(e.title||e.desc||"").slice(0,60), w:fmtWhen(e.when||"")})),
