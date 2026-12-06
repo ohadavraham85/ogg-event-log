@@ -1,6 +1,7 @@
 # ogg-event-log
 
 Hebrew RTL PWA — event log for the Og wastewater plant. Static files only: `index.html`, `style.css`, `app.js`, `sw.js`; team mode adds `cloud.js`, `firebase-config.js`, `vendor/firebase.js` (built from `tools/firebase-entry.js`) and `firestore.rules`.
+`android-app/` wraps the same site as an Android APK (Capacitor: widgets, native notifications) — see README; its release key and `google-services.json` never go in the repo.
 
 - **Bump the version on every change**: `APP_VER`/`APP_DATE` in `app.js`, `CACHE` in `sw.js` (`ogg-log-<version>`), the initial `verChip`/`verLine` text and the `?v=` on `style.css`/`app.js` in `index.html`, `version.txt` (the app's update check reads it), and add a row to the version table in `README.md`. Run `tools/check-version.sh` before every commit — it must print "OK".
 - Never commit data: `*.json` is gitignored (backups contain real records and names).

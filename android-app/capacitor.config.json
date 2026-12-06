@@ -1,0 +1,16 @@
+{
+  "appId": "io.github.ohadavraham85.ogglog",
+  "appName": "יומן אירועים",
+  "webDir": "www",
+  "server": {
+    "url": "https://ohadavraham85.github.io/ogg-event-log/beta/",
+    "androidScheme": "https",
+    "allowNavigation": ["ohadavraham85.github.io"]
+  },
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "PushNotifications": { "presentationOptions": ["badge", "sound", "alert"] }
+  }
+}

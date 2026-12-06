@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@drawable/widget_bg" android:padding="12dp" android:layoutDirection="rtl">
+    <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="המשימות שלי להיום"
+        android:textColor="#0E7C86" android:textSize="16sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:gravity="start"/>
+    <TextView android:id="@+id/sub" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#5A6B76" android:textSize="12sp" android:gravity="start"/>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingTop="4dp">
+        <TextView android:id="@+id/row1" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingTop="5dp" android:paddingBottom="5dp"
+            android:textColor="#16202A" android:textSize="14sp" android:maxLines="1" android:ellipsize="end" android:visibility="gone" android:textDirection="rtl" android:gravity="start"/>
+        <TextView android:id="@+id/row2" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingTop="5dp" android:paddingBottom="5dp"
+            android:textColor="#16202A" android:textSize="14sp" android:maxLines="1" android:ellipsize="end" android:visibility="gone" android:textDirection="rtl" android:gravity="start"/>
+        <TextView android:id="@+id/row3" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingTop="5dp" android:paddingBottom="5dp"
+            android:textColor="#16202A" android:textSize="14sp" android:maxLines="1" android:ellipsize="end" android:visibility="gone" android:textDirection="rtl" android:gravity="start"/>
+        <TextView android:id="@+id/row4" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingTop="5dp" android:paddingBottom="5dp"
+            android:textColor="#16202A" android:textSize="14sp" android:maxLines="1" android:ellipsize="end" android:visibility="gone" android:textDirection="rtl" android:gravity="start"/>
+        <TextView android:id="@+id/empty" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingTop="8dp" android:text="אין משימות להיום ✓"
+            android:textColor="#17752F" android:textSize="14sp" android:gravity="start" android:visibility="gone"/>
+    </LinearLayout>
+</LinearLayout>
