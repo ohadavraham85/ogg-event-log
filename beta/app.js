@@ -2340,7 +2340,7 @@ $("#wipeAll").onclick=async()=>{
 };
 
 /* ================= version ================= */
-const APP_VER="3.84", APP_DATE="06/12/2026";
+const APP_VER="3.85", APP_DATE="06/12/2026";
 // the beta: under the chip, the version everyone has (the site's own version.txt) and the one running here
 if(BETA){ const l=$("#verMain"), paint=v=>{ l.hidden=false; l.textContent="לכולם "+(v||"?")+" · אצלי "+APP_VER;
     l.classList.toggle("diff", !!v && v!==APP_VER); l.title = !v ? "לא הצלחתי לבדוק מה יש לכולם" : v===APP_VER ? "לכולם יש את אותה גרסה" : "בבטא יש גרסה שעוד לא פורסמה לכולם"; };
@@ -5803,7 +5803,9 @@ function widgetsPush(){
   const due=mine.filter(t=>t.due && t.due<=today).sort((a,b)=>String(a.due).localeCompare(String(b.due)));
   const item=t=>({id:t.id, no:t.no||0, t:String(t.title||"").slice(0,60), d:t.due ? (t.due<today?"באיחור":"היום") : ""});
   const G=unitsParse(lists._units), groups=G.map(g=>{ const I=g.units.map(u=>unitInfo(u));
-    return {g:g.g.split(/\s+/).pop(), ok:I.filter(x=>x.st!=="down" && x.st!=="stop").length, total:I.length, down:I.filter(x=>x.st==="down").length}; });
+    return {g:g.g.split(/\s+/).pop(), name:g.g, ok:I.filter(x=>x.st!=="down" && x.st!=="stop").length, total:I.length, down:I.filter(x=>x.st==="down").length,
+      issue:I.filter(x=>x.st==="issue").length, stop:I.filter(x=>x.st==="stop").length, man:I.filter(x=>x.mode==="man" && x.st!=="down" && x.st!=="stop").length,
+      downList:I.filter(x=>x.st==="down").map(x=>x.id).slice(0,8)}; });
   const ev=events.filter(isOpen).sort((a,b)=>String(b.when||"").localeCompare(String(a.when||"")));
   // the tasks widget's list: all my open tasks, late first, then by due date (the widget filters them itself)
   const kind=t=>!t.due ? "none" : t.due<today ? "late" : t.due===today ? "today" : "soon";
@@ -5813,7 +5815,11 @@ function widgetsPush(){
       w:(t.ppl||[])[0]||((t.depts||[])[0]||""), r:hasRem(t)}));
   const data={ me:myName()||"", mineOpen:mine.length, today:{n:due.length, items:due.slice(0,4).map(item)}, tasks:list,
     units:{title:G.length ? unitsTitle() : "", groups},
-    events:{open:ev.length, items:ev.slice(0,3).map(e=>({id:e.id, no:e.no||0, t:String(e.title||e.desc||"").slice(0,60), w:fmtWhen(e.when||"")}))},
+    events:{open:ev.length, items:ev.slice(0,3).map(e=>({id:e.id, no:e.no||0, t:String(e.title||e.desc||"").slice(0,60), w:fmtWhen(e.when||"")})),
+      // the events widget's list: the latest events (open and closed — it filters them itself)
+      list:events.slice().sort((a,b)=>String(b.when||"").localeCompare(String(a.when||""))).slice(0,60).map(e=>({id:e.id, no:e.no||0,
+        t:String(e.title||e.desc||"").slice(0,70), w:fmtWhen(e.when||""), l:(e.loc||[]).slice(0,2).join(", "), ty:(e.type||[])[0]||"",
+        st:(e.stat||["פתוח"])[0]||"פתוח", o:isOpen(e), f:(e.type||[]).some(x=>/תקלה/.test(String(x))), td:String(e.when||"").slice(0,10)===today}))},
     at:new Date().toTimeString().slice(0,5) };
   W.update({json:JSON.stringify(data)}).catch(()=>{});
 }
