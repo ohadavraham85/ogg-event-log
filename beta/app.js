@@ -2340,7 +2340,7 @@ $("#wipeAll").onclick=async()=>{
 };
 
 /* ================= version ================= */
-const APP_VER="3.93", APP_DATE="06/12/2026";
+const APP_VER="3.94", APP_DATE="06/12/2026";
 // the beta: under the chip, the version everyone has (the site's own version.txt) and the one running here
 if(BETA){ const l=$("#verMain"), paint=v=>{ l.hidden=false; l.textContent="לכולם "+(v||"?")+" · אצלי "+APP_VER;
     l.classList.toggle("diff", !!v && v!==APP_VER); l.title = !v ? "לא הצלחתי לבדוק מה יש לכולם" : v===APP_VER ? "לכולם יש את אותה גרסה" : "בבטא יש גרסה שעוד לא פורסמה לכולם"; };
@@ -5824,7 +5824,11 @@ function widgetsPush(){
     .map(t=>tkOpen(t)
       ? {id:t.id, no:t.no||0, t:String(t.title||"").slice(0,70), dd:t.due, k:kind(t), d:dmy(t.due).slice(0,5), p:prioOf(t), s:tkStat(t), w:(t.ppl||[])[0]||((t.depts||[])[0]||""), r:hasRem(t)}
       : {id:t.id, no:t.no||0, t:String(t.title||"").slice(0,70), dd:t.due, k:"done", x:true, d:t.doneAt?dmy(String(t.doneAt).slice(0,10)).slice(0,5):"", p:prioOf(t), s:"הושלמה", w:t.doneBy||(t.ppl||[])[0]||"", r:false});
-  const data={ me:myName()||"", mineOpen:mine.length, cal, today:{n:due.length, items:due.slice(0,4).map(item)}, tasks:list,
+  // and the log's events by their date, in the same window (the calendar's 📋 chip)
+  const calEv=events.filter(e=>{ const d=String(e.when||"").slice(0,10); return d>=from && d<=to; }).sort((a,b)=>String(a.when||"").localeCompare(String(b.when||""))).slice(-400)
+    .map(e=>({id:e.id, no:e.no||0, t:String(e.title||e.desc||"").slice(0,70), dd:String(e.when).slice(0,10), w:fmtWhen(e.when||""), l:(e.loc||[]).slice(0,2).join(", "),
+      st:(e.stat||["פתוח"])[0]||"פתוח", o:isOpen(e), f:(e.type||[]).some(x=>/תקלה/.test(String(x)))}));
+  const data={ me:myName()||"", mineOpen:mine.length, cal, calEv, today:{n:due.length, items:due.slice(0,4).map(item)}, tasks:list,
     units:{title:G.length ? unitsTitle() : "", groups},
     events:{open:ev.length, items:ev.slice(0,3).map(e=>({id:e.id, no:e.no||0, t:String(e.title||e.desc||"").slice(0,60), w:fmtWhen(e.when||"")})),
       // the events widget's list: the latest events (open and closed — it filters them itself)
@@ -5851,6 +5855,11 @@ function nativeOpen(url){
   const whenTask=(id,fn)=>{ let n=0; const go=()=>{ const t=tasks.find(x=>x.id===id); if(t) setTimeout(()=>fn(t),500); else if(++n<40) setTimeout(go,500); else toast("המשימה לא נמצאה"); }; go(); };
   if(q.get("done")){ const id=q.get("done"); showTaskSoon(id); whenTask(id,t=>{ if(tkOpen(t)) openTaskDone(id); else toast("המשימה כבר סגורה"); }); return; }
   if(q.get("bell")){ const id=q.get("bell"); showTaskSoon(id); whenTask(id,t=>remOpen(t)); return; }
+  // ⟳ on a widget: the app opens, waits for the cloud (up to 12 seconds), sends the widgets fresh data and goes back to the home screen
+  if(q.get("refresh")){ toast("⟳ מרענן את הווידג'טים…"); let n=0;
+    const go=()=>{ if(!(window.CLOUD_READY && window.TASKS_READY) && ++n<24) return setTimeout(go,500);
+      safely("widgets",widgetsPush); setTimeout(()=>{ const A=window.Capacitor.Plugins.App; if(A && A.minimizeApp) A.minimizeApp().catch(()=>{}); },1200); };
+    setTimeout(go,800); return; }
   if(q.get("new")) return nativeNew(q.get("new"));
   if(q.get("units")){ document.querySelectorAll("dialog[open]").forEach(x=>x.close()); $("#tabDash").click(); setTimeout(()=>{ const b=$("#dUnits .un-open"); if(b) b.click(); },300); return; }
   if(q.get("search")==="tasks"){ document.querySelectorAll("dialog[open]").forEach(x=>x.close()); $("#tabTasks").click();
