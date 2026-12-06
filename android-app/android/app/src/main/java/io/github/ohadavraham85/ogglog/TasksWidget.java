@@ -71,6 +71,7 @@ public class TasksWidget extends AppWidgetProvider {
             v.setPendingIntentTemplate(R.id.list, PendingIntent.getActivity(ctx, 300, tpl, PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
             v.setOnClickPendingIntent(R.id.search, WidgetData.open(ctx, "search=tasks", 11));
             v.setOnClickPendingIntent(R.id.add, WidgetData.open(ctx, "new=task", 12));
+            v.setOnClickPendingIntent(R.id.refresh, WidgetData.open(ctx, "refresh=1", 13));
             v.setOnClickPendingIntent(R.id.head, WidgetData.open(ctx, "view=Tasks&mine=1", 10));
             m.updateAppWidget(id, v);
         }

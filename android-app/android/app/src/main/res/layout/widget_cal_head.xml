@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/h_row" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal"
-    android:gravity="center_vertical" android:layoutDirection="rtl" android:paddingTop="8dp" android:paddingBottom="3dp" android:paddingStart="4dp" android:paddingEnd="4dp">
-    <TextView android:id="@+id/h_day" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#0D3B66" android:textSize="14sp" android:textStyle="bold"/>
-    <TextView android:id="@+id/h_note" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:textColor="#8A9BA6" android:textSize="12sp" android:gravity="start"/>
-</LinearLayout>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingTop="8dp" android:paddingBottom="2dp">
+    <LinearLayout android:id="@+id/h_row" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical"
+        android:layoutDirection="rtl" android:background="@drawable/cal_band" android:paddingTop="6dp" android:paddingBottom="6dp" android:paddingStart="12dp" android:paddingEnd="12dp">
+        <TextView android:id="@+id/h_day" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#0D3B66" android:textSize="14sp" android:textStyle="bold"/>
+        <TextView android:id="@+id/h_note" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:textColor="#5B7080" android:textSize="12sp" android:gravity="end"/>
+    </LinearLayout>
+</FrameLayout>

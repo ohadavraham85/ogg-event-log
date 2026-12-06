@@ -32,6 +32,7 @@ public class TasksService extends RemoteViewsService {
     /** one task card (open: ○ complete, 🔔 reminder; completed: a green ✓) — also used by the calendar widget */
     static RemoteViews card(Context ctx, JSONObject t) {
         RemoteViews v = new RemoteViews(ctx.getPackageName(), R.layout.widget_task_item);
+        v.setViewVisibility(R.id.t_done, View.VISIBLE);
         String k = t.optString("k"), p = t.optString("p"), id = t.optString("id");
         if (t.optBoolean("x")) {   // a completed task: a green ✓, green stripe and tag, no bell; a tap opens it
             v.setTextViewText(R.id.t_title, t.optString("t"));

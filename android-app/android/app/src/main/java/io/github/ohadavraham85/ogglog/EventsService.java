@@ -24,6 +24,30 @@ public class EventsService extends RemoteViewsService {
         }
     }
 
+    /** one event card (the task card's layout, without ○ and 🔔) — also used by the calendar widget */
+    static RemoteViews card(Context ctx, JSONObject e) {
+        RemoteViews v = new RemoteViews(ctx.getPackageName(), R.layout.widget_task_item);
+        v.setTextColor(R.id.t_title, 0xFF14212B);
+        boolean open = e.optBoolean("o"), fault = e.optBoolean("f");
+        v.setViewVisibility(R.id.t_done, View.GONE);
+        v.setViewVisibility(R.id.t_bell, View.GONE);
+        v.setTextViewText(R.id.t_title, e.optString("t"));
+        StringBuilder sub = new StringBuilder();
+        if (e.optInt("no") > 0) sub.append("#").append(e.optInt("no"));
+        if (!e.optString("w").isEmpty()) sub.append(sub.length() > 0 ? " · " : "").append(e.optString("w"));
+        if (!e.optString("l").isEmpty()) sub.append(sub.length() > 0 ? " · " : "").append("📍 ").append(e.optString("l"));
+        v.setTextViewText(R.id.t_sub, sub.toString());
+        v.setInt(R.id.t_stripe, "setBackgroundResource", fault && open ? R.drawable.stripe_red : open ? R.drawable.stripe_orange : R.drawable.stripe_green);
+        String tag = fault && open ? "תקלה" : e.optString("st");
+        int bg = fault && open ? R.drawable.tag_red : open ? R.drawable.tag_blue : R.drawable.tag_green;
+        v.setTextViewText(R.id.t_tag, tag);
+        v.setInt(R.id.t_tag, "setBackgroundResource", bg);
+        v.setTextColor(R.id.t_tag, 0xFFFFFFFF);
+        v.setViewVisibility(R.id.t_tag, tag.isEmpty() ? View.GONE : View.VISIBLE);
+        v.setOnClickFillInIntent(R.id.t_card, new Intent().setData(Uri.parse("ogglog://open?event=" + Uri.encode(e.optString("id")))));
+        return v;
+    }
+
     @Override
     public RemoteViewsFactory onGetViewFactory(Intent intent) { return new Factory(getApplicationContext()); }
 
@@ -48,26 +72,8 @@ public class EventsService extends RemoteViewsService {
 
         @Override
         public RemoteViews getViewAt(int pos) {
-            RemoteViews v = new RemoteViews(ctx.getPackageName(), R.layout.widget_task_item);   // the same card as a task, without ○ and 🔔
-            if (pos >= rows.size()) return v;
-            JSONObject e = rows.get(pos);
-            boolean open = e.optBoolean("o"), fault = e.optBoolean("f");
-            v.setViewVisibility(R.id.t_done, View.GONE);
-            v.setViewVisibility(R.id.t_bell, View.GONE);
-            v.setTextViewText(R.id.t_title, e.optString("t"));
-            StringBuilder sub = new StringBuilder();
-            if (e.optInt("no") > 0) sub.append("#").append(e.optInt("no"));
-            if (!e.optString("w").isEmpty()) sub.append(sub.length() > 0 ? " · " : "").append(e.optString("w"));
-            if (!e.optString("l").isEmpty()) sub.append(sub.length() > 0 ? " · " : "").append("📍 ").append(e.optString("l"));
-            v.setTextViewText(R.id.t_sub, sub.toString());
-            v.setInt(R.id.t_stripe, "setBackgroundResource", fault && open ? R.drawable.stripe_red : open ? R.drawable.stripe_orange : R.drawable.stripe_green);
-            String tag = fault && open ? "תקלה" : e.optString("st");
-            int bg = fault && open ? R.drawable.tag_red : open ? R.drawable.tag_blue : R.drawable.tag_green;
-            v.setTextViewText(R.id.t_tag, tag);
-            v.setInt(R.id.t_tag, "setBackgroundResource", bg);
-            v.setTextColor(R.id.t_tag, 0xFFFFFFFF);
-            v.setOnClickFillInIntent(R.id.t_card, new Intent().setData(Uri.parse("ogglog://open?event=" + Uri.encode(e.optString("id")))));
-            return v;
+            if (pos >= rows.size()) return new RemoteViews(ctx.getPackageName(), R.layout.widget_task_item);
+            return card(ctx, rows.get(pos));
         }
 
         @Override public RemoteViews getLoadingView() { return null; }

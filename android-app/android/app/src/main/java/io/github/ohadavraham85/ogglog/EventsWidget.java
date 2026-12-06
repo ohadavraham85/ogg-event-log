@@ -67,6 +67,7 @@ public class EventsWidget extends AppWidgetProvider {
             v.setPendingIntentTemplate(R.id.list, PendingIntent.getActivity(ctx, 600, tpl, PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
             v.setOnClickPendingIntent(R.id.search, WidgetData.open(ctx, "search=events", 41));
             v.setOnClickPendingIntent(R.id.add, WidgetData.open(ctx, "new=choose", 42));
+            v.setOnClickPendingIntent(R.id.refresh, WidgetData.open(ctx, "refresh=1", 43));
             v.setOnClickPendingIntent(R.id.head, WidgetData.open(ctx, "view=List", 40));
             v.setContentDescription(R.id.add, "הוספת אירוע או משימה");
             v.setContentDescription(R.id.search, "חיפוש באירועים");

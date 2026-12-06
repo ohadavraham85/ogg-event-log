@@ -27,8 +27,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-/** "לוח משימות": my tasks by due date — a month grid (a tap on a day opens that day), a week (each day and its tasks) or a day.
- *  ‹ › move by a month / week / day, "היום" comes back, ＋ a new task; a task card opens it, ○ completes it, 🔔 sets a reminder. */
+/** "לוח שנה": my tasks by due date and the log's events by their date — a month grid (framed days with the titles in small coloured
+ *  strips; a tap opens that day), a week (a band per day, then its cards) or a day. ☑ משימות / 📋 אירועים choose what is shown;
+ *  ‹ › move by a month / week / day, "היום" comes back, ⟳ refreshes, ＋ a new task; a card opens its task or event. */
 public class CalendarWidget extends AppWidgetProvider {
     static final String ACTION = "io.github.ohadavraham85.ogglog.CAL";
     static final String[] MONTHS = {"ינואר", "פברואר", "מרץ", "אפריל", "מאי", "יוני", "יולי", "אוגוסט", "ספטמבר", "אוקטובר", "נובמבר", "דצמבר"};
@@ -40,6 +41,8 @@ public class CalendarWidget extends AppWidgetProvider {
 
     static SharedPreferences prefs(Context ctx) { return ctx.getSharedPreferences("ogg_widgets", Context.MODE_PRIVATE); }
     static String mode(Context ctx) { return prefs(ctx).getString("cal_mode", "month"); }
+    static boolean showTasks(Context ctx) { return prefs(ctx).getBoolean("cal_tasks", true); }
+    static boolean showEvents(Context ctx) { return prefs(ctx).getBoolean("cal_events", true); }
     static Calendar sel(Context ctx) { String k = prefs(ctx).getString("cal_date", ""); return k.isEmpty() ? today() : parse(k); }
 
     static Calendar today() {
@@ -56,17 +59,37 @@ public class CalendarWidget extends AppWidgetProvider {
     /** the Sunday that starts c's week */
     static Calendar weekStart(Calendar c) { Calendar s = (Calendar) c.clone(); s.add(Calendar.DAY_OF_MONTH, -(s.get(Calendar.DAY_OF_WEEK) - Calendar.SUNDAY)); return s; }
 
-    /** my tasks by due date ("yyyy-mm-dd" → tasks), from the data the app sends */
+    /** what is shown by date ("yyyy-mm-dd" → items): my tasks by due date ("cal") and events by their date ("calEv", marked "ev"),
+     *  each as chosen by the ☑ / 📋 chips; in a day, events first (by time), then open tasks, then completed ones */
     static Map<String, List<JSONObject>> byDay(Context ctx) {
         Map<String, List<JSONObject>> m = new HashMap<>();
-        JSONArray a = WidgetData.load(ctx).optJSONArray("cal");
+        JSONObject d = WidgetData.load(ctx);
+        if (showEvents(ctx)) add(m, d.optJSONArray("calEv"), true);
+        if (showTasks(ctx)) add(m, d.optJSONArray("cal"), false);
+        for (List<JSONObject> l : m.values()) {
+            List<JSONObject> o = new ArrayList<>();
+            for (JSONObject t : l) if (t.optBoolean("ev")) o.add(t);
+            for (JSONObject t : l) if (!t.optBoolean("ev") && !t.optBoolean("x")) o.add(t);
+            for (JSONObject t : l) if (!t.optBoolean("ev") && t.optBoolean("x")) o.add(t);
+            l.clear(); l.addAll(o);
+        }
+        return m;
+    }
+    private static void add(Map<String, List<JSONObject>> m, JSONArray a, boolean ev) {
         if (a != null) for (int i = 0; i < a.length(); i++) {
             JSONObject t = a.optJSONObject(i); if (t == null) continue;
             String k = t.optString("dd"); if (k.length() < 10) continue;
+            if (ev) try { t.put("ev", true); } catch (Exception ignored) {}
             List<JSONObject> l = m.get(k.substring(0, 10)); if (l == null) { l = new ArrayList<>(); m.put(k.substring(0, 10), l); }
             l.add(t);
         }
-        return m;
+    }
+
+    /** an item's strip in a month cell: its colours (background, text) */
+    private static int[] colors(JSONObject t) {
+        if (t.optBoolean("ev")) return t.optBoolean("f") && t.optBoolean("o") ? new int[]{0xFFFBD9D6, 0xFFA11919} : t.optBoolean("o") ? new int[]{0xFFFFE7C7, 0xFF8A4B00} : new int[]{0xFFE6EAEE, 0xFF4A5A66};
+        if (t.optBoolean("x")) return new int[]{0xFFDCF2E1, 0xFF1E6B32};
+        return "late".equals(t.optString("k")) ? new int[]{0xFFFBD9D6, 0xFFA11919} : new int[]{0xFFD7EEF1, 0xFF0B5560};
     }
 
     private static PendingIntent op(Context ctx, String op, String d, int code) {
@@ -82,6 +105,8 @@ public class CalendarWidget extends AppWidgetProvider {
             Calendar c = sel(ctx);
             SharedPreferences.Editor e = prefs(ctx).edit();
             if ("month".equals(o) || "week".equals(o) || "day".equals(o)) e.putString("cal_mode", o);
+            else if ("tasks".equals(o)) { boolean on = !showTasks(ctx); e.putBoolean("cal_tasks", on); if (!on && !showEvents(ctx)) e.putBoolean("cal_events", true); }
+            else if ("events".equals(o)) { boolean on = !showEvents(ctx); e.putBoolean("cal_events", on); if (!on && !showTasks(ctx)) e.putBoolean("cal_tasks", true); }
             else if ("today".equals(o)) e.putString("cal_date", key(today()));
             else if ("pick".equals(o) && intent.getStringExtra("d") != null) { e.putString("cal_date", intent.getStringExtra("d")); e.putString("cal_mode", "day"); }
             else if ("prev".equals(o) || "next".equals(o)) {
@@ -99,8 +124,12 @@ public class CalendarWidget extends AppWidgetProvider {
     }
 
     @Override
+    public void onAppWidgetOptionsChanged(Context ctx, AppWidgetManager m, int id, android.os.Bundle o) { onUpdate(ctx, m, new int[]{id}); }   // resized: fit the titles again
+
+    @Override
     public void onUpdate(Context ctx, AppWidgetManager m, int[] ids) {
         String md = mode(ctx);
+        boolean st = showTasks(ctx), se = showEvents(ctx);
         Calendar sel = sel(ctx), today = today();
         Map<String, List<JSONObject>> map = byDay(ctx);
         String at = WidgetData.load(ctx).optString("at");
@@ -112,6 +141,15 @@ public class CalendarWidget extends AppWidgetProvider {
                 v.setTextColor(MODE_CHIPS[i], on ? 0xFFFFFFFF : 0xFF0D5C63);
                 v.setOnClickPendingIntent(MODE_CHIPS[i], op(ctx, MODES[i], null, 710 + i));
             }
+            int[][] shows = {{R.id.s_tasks, st ? 1 : 0}, {R.id.s_events, se ? 1 : 0}};
+            for (int i = 0; i < shows.length; i++) {
+                boolean on = shows[i][1] == 1;
+                v.setInt(shows[i][0], "setBackgroundResource", on ? (i == 0 ? R.drawable.chip_on : R.drawable.chip_orange_on) : R.drawable.chip_off);
+                v.setTextColor(shows[i][0], on ? 0xFFFFFFFF : 0xFF6A7F8C);
+                v.setOnClickPendingIntent(shows[i][0], op(ctx, i == 0 ? "tasks" : "events", null, 720 + i));
+            }
+            v.setTextViewText(R.id.title, st && se ? "לוח שנה" : st ? "לוח משימות" : "לוח אירועים");
+            v.setOnClickPendingIntent(R.id.refresh, WidgetData.open(ctx, "refresh=1", 74));
             v.setOnClickPendingIntent(R.id.prev, op(ctx, "prev", null, 701));
             v.setOnClickPendingIntent(R.id.next, op(ctx, "next", null, 702));
             v.setOnClickPendingIntent(R.id.today, op(ctx, "today", null, 703));
@@ -127,26 +165,41 @@ public class CalendarWidget extends AppWidgetProvider {
                 int lead = first.get(Calendar.DAY_OF_WEEK) - Calendar.SUNDAY, rows = (lead + first.getActualMaximum(Calendar.DAY_OF_MONTH) + 6) / 7;
                 for (int r = 0; r < ROWS.length; r++) v.setViewVisibility(ROWS[r], r < rows ? View.VISIBLE : View.GONE);
                 String selK = key(sel), todayK = key(today);
+                // how much fits in a day: characters per title from the widget's width, lines from its height
+                android.os.Bundle opt = m.getAppWidgetOptions(id);
+                int wdp = opt != null ? opt.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 300) : 300, hdp = opt != null ? opt.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 330) : 330;
+                int chars = Math.max(4, Math.min(14, (wdp / 7 - 5) / 5)), lines = Math.max(1, Math.min(4, ((hdp - 125) / rows - 20) / 12));
                 for (int i = 0; i < CELLS.length; i++, d.add(Calendar.DAY_OF_MONTH, 1)) {
                     String k = key(d);
-                    boolean inMonth = d.get(Calendar.MONTH) == first.get(Calendar.MONTH), isSel = k.equals(selK), isToday = k.equals(todayK);
-                    int open = 0, done = 0; boolean late = false;
+                    boolean inMonth = d.get(Calendar.MONTH) == first.get(Calendar.MONTH), isSel = k.equals(selK), isToday = k.equals(todayK), sat = d.get(Calendar.DAY_OF_WEEK) == Calendar.SATURDAY;
                     List<JSONObject> l = map.get(k);
-                    if (l != null) for (JSONObject t : l) { if (t.optBoolean("x")) done++; else { open++; if ("late".equals(t.optString("k"))) late = true; } }
                     SpannableStringBuilder s = new SpannableStringBuilder(String.valueOf(d.get(Calendar.DAY_OF_MONTH)));
-                    s.setSpan(new StyleSpan(isToday || isSel ? Typeface.BOLD : Typeface.NORMAL), 0, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                    String mark = open > 0 ? "● " + open : done > 0 ? "✓" : "";
-                    if (!mark.isEmpty()) {
-                        int st = s.length() + 1;
-                        s.append("\n").append(mark);
-                        int col = isSel ? 0xFFFFFFFF : open > 0 ? (late ? 0xFFC62828 : 0xFF0E7C86) : 0xFF2FA84A;
-                        s.setSpan(new ForegroundColorSpan(col), st, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                        s.setSpan(new RelativeSizeSpan(0.8f), st, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                        s.setSpan(new StyleSpan(Typeface.BOLD), st, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    s.setSpan(new StyleSpan(Typeface.BOLD), 0, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    if (isToday) s.setSpan(new ForegroundColorSpan(0xFF0E7C86), 0, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    int n = l != null ? l.size() : 0, shown = n > lines ? lines - 1 : n;
+                    for (int j = 0; j < shown; j++) {
+                        JSONObject t = l.get(j);
+                        String title = (t.optBoolean("x") ? "✓" : "") + t.optString("t").trim();
+                        if (title.length() > chars) title = title.substring(0, chars - 1) + "…";
+                        int[] c = colors(t);
+                        s.append("\n");
+                        int a0 = s.length();
+                        s.append(" ").append(title).append(" ");
+                        s.setSpan(new android.text.style.BackgroundColorSpan(inMonth ? c[0] : 0xFFEDF1F4), a0, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                        s.setSpan(new ForegroundColorSpan(inMonth ? c[1] : 0xFF9AA8B2), a0, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                        s.setSpan(new RelativeSizeSpan(0.66f), a0, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    }
+                    if (n > shown) {
+                        s.append("\n");
+                        int a0 = s.length();
+                        s.append("+").append(String.valueOf(n - shown));
+                        s.setSpan(new ForegroundColorSpan(0xFF5B7080), a0, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                        s.setSpan(new RelativeSizeSpan(0.7f), a0, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                        s.setSpan(new StyleSpan(Typeface.BOLD), a0, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                     }
                     v.setTextViewText(CELLS[i], s);
-                    v.setTextColor(CELLS[i], isSel ? 0xFFFFFFFF : inMonth ? 0xFF14212B : 0xFFB0BEC5);
-                    v.setInt(CELLS[i], "setBackgroundResource", isSel ? R.drawable.cal_sel : isToday ? R.drawable.cal_today : R.drawable.cal_cell);
+                    v.setTextColor(CELLS[i], inMonth ? (sat ? 0xFF5B7080 : 0xFF14212B) : 0xFFB0BEC5);
+                    v.setInt(CELLS[i], "setBackgroundResource", isToday ? R.drawable.cal_today : isSel ? R.drawable.cal_sel : !inMonth ? R.drawable.cal_cell_out : sat ? R.drawable.cal_cell_we : R.drawable.cal_cell);
                     v.setOnClickPendingIntent(CELLS[i], op(ctx, "pick", k, 800 + i));
                 }
             } else {
