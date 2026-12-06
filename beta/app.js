@@ -2340,7 +2340,7 @@ $("#wipeAll").onclick=async()=>{
 };
 
 /* ================= version ================= */
-const APP_VER="3.92", APP_DATE="06/12/2026";
+const APP_VER="3.93", APP_DATE="06/12/2026";
 // the beta: under the chip, the version everyone has (the site's own version.txt) and the one running here
 if(BETA){ const l=$("#verMain"), paint=v=>{ l.hidden=false; l.textContent="לכולם "+(v||"?")+" · אצלי "+APP_VER;
     l.classList.toggle("diff", !!v && v!==APP_VER); l.title = !v ? "לא הצלחתי לבדוק מה יש לכולם" : v===APP_VER ? "לכולם יש את אותה גרסה" : "בבטא יש גרסה שעוד לא פורסמה לכולם"; };
@@ -5818,7 +5818,13 @@ function widgetsPush(){
     .concat(tasks.filter(t=>!t.priv && !tkOpen(t) && isMine(t)).sort((a,b)=>String(b.doneAt||"").localeCompare(String(a.doneAt||""))).slice(0,30)
       .map(t=>({id:t.id, no:t.no||0, t:String(t.title||"").slice(0,70), k:"done", x:true, d:t.doneAt?dmy(String(t.doneAt).slice(0,10)).slice(0,5):"",
         p:prioOf(t), s:"הושלמה", w:t.doneBy||(t.ppl||[])[0]||"", r:false})));
-  const data={ me:myName()||"", mineOpen:mine.length, today:{n:due.length, items:due.slice(0,4).map(item)}, tasks:list,
+  // the calendar widget: my tasks that have a due date, from two months back to half a year ahead (open and completed), by due date
+  const from=ymd(new Date(Date.now()-62*864e5)), to=ymd(new Date(Date.now()+190*864e5));
+  const cal=tasks.filter(t=>!t.priv && isMine(t) && t.due && t.due>=from && t.due<=to).sort((a,b)=>String(a.due).localeCompare(String(b.due))).slice(0,400)
+    .map(t=>tkOpen(t)
+      ? {id:t.id, no:t.no||0, t:String(t.title||"").slice(0,70), dd:t.due, k:kind(t), d:dmy(t.due).slice(0,5), p:prioOf(t), s:tkStat(t), w:(t.ppl||[])[0]||((t.depts||[])[0]||""), r:hasRem(t)}
+      : {id:t.id, no:t.no||0, t:String(t.title||"").slice(0,70), dd:t.due, k:"done", x:true, d:t.doneAt?dmy(String(t.doneAt).slice(0,10)).slice(0,5):"", p:prioOf(t), s:"הושלמה", w:t.doneBy||(t.ppl||[])[0]||"", r:false});
+  const data={ me:myName()||"", mineOpen:mine.length, cal, today:{n:due.length, items:due.slice(0,4).map(item)}, tasks:list,
     units:{title:G.length ? unitsTitle() : "", groups},
     events:{open:ev.length, items:ev.slice(0,3).map(e=>({id:e.id, no:e.no||0, t:String(e.title||e.desc||"").slice(0,60), w:fmtWhen(e.when||"")})),
       // the events widget's list: the latest events (open and closed — it filters them itself)
