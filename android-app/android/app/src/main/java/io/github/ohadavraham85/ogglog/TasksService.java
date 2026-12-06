@@ -18,6 +18,9 @@ public class TasksService extends RemoteViewsService {
     /** which tasks a filter keeps: today = due today or late; late; urgent = דחופה/גבוהה; all = every open task of mine */
     static boolean keep(JSONObject t, String f) {
         String k = t.optString("k"), p = t.optString("p");
+        boolean done = t.optBoolean("x");
+        if ("done".equals(f)) return done;   // "הושלמו": only completed tasks; every other filter: only open ones
+        if (done) return false;
         switch (f) {
             case "today": return "today".equals(k) || "late".equals(k);
             case "late": return "late".equals(k);
@@ -53,6 +56,33 @@ public class TasksService extends RemoteViewsService {
             if (pos >= rows.size()) return v;
             JSONObject t = rows.get(pos);
             String k = t.optString("k"), p = t.optString("p"), id = t.optString("id");
+            if (t.optBoolean("x")) {   // a completed task: a green ✓, green stripe and tag, no bell; a tap opens it
+                v.setTextViewText(R.id.t_title, t.optString("t"));
+                v.setTextColor(R.id.t_title, 0xFF5B6B75);
+                StringBuilder s = new StringBuilder();
+                if (t.optInt("no") > 0) s.append("#").append(t.optInt("no"));
+                if (!t.optString("d").isEmpty()) s.append(s.length() > 0 ? " · " : "").append("הושלמה ").append(t.optString("d"));
+                if (!t.optString("w").isEmpty()) s.append(s.length() > 0 ? " · " : "").append(t.optString("w"));
+                v.setTextViewText(R.id.t_sub, s.toString());
+                v.setTextViewText(R.id.t_done, "✓");
+                v.setTextColor(R.id.t_done, 0xFFFFFFFF);
+                v.setInt(R.id.t_done, "setBackgroundResource", R.drawable.done_full);
+                v.setInt(R.id.t_stripe, "setBackgroundResource", R.drawable.stripe_green);
+                v.setTextViewText(R.id.t_tag, "הושלמה");
+                v.setInt(R.id.t_tag, "setBackgroundResource", R.drawable.tag_green);
+                v.setTextColor(R.id.t_tag, 0xFFFFFFFF);
+                v.setViewVisibility(R.id.t_tag, View.VISIBLE);
+                v.setViewVisibility(R.id.t_bell, View.GONE);
+                Intent open = new Intent().setData(Uri.parse("ogglog://open?task=" + Uri.encode(t.optString("id"))));
+                v.setOnClickFillInIntent(R.id.t_card, open);
+                v.setOnClickFillInIntent(R.id.t_done, open);
+                return v;
+            }
+            // an open task — rows are reused, so undo what a completed row may have set
+            v.setTextColor(R.id.t_title, 0xFF14212B);
+            v.setTextViewText(R.id.t_done, "");
+            v.setInt(R.id.t_done, "setBackgroundResource", R.drawable.done_ring);
+            v.setViewVisibility(R.id.t_bell, View.VISIBLE);
             v.setTextViewText(R.id.t_title, t.optString("t"));
             StringBuilder sub = new StringBuilder();
             if (t.optInt("no") > 0) sub.append("#").append(t.optInt("no"));

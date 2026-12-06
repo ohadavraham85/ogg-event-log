@@ -47,6 +47,7 @@ public class EventsWidget extends AppWidgetProvider {
         for (int id : ids) {
             RemoteViews v = new RemoteViews(ctx.getPackageName(), R.layout.widget_tasks);   // the same frame as the tasks widget
             v.setTextViewText(R.id.title, "אירועים ביומן");
+            v.setViewVisibility(R.id.chip_done, android.view.View.GONE);   // the shared layout's fifth chip is the tasks widget's
             v.setTextViewText(R.id.sub, (e != null ? e.optInt("open", 0) : 0) + " פתוחים" + (WidgetData.load(ctx).has("at") ? " · " + WidgetData.load(ctx).optString("at") : ""));
             for (int i = 0; i < CHIPS.length; i++) {
                 boolean on = FILTERS[i].equals(f);
