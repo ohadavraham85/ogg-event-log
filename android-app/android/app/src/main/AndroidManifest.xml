@@ -45,8 +45,10 @@
         </receiver>
         <receiver android:name=".EventsWidget" android:exported="false" android:label="@string/w_events">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <intent-filter><action android:name="io.github.ohadavraham85.ogglog.EVENTS_FILTER" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_events_info" />
         </receiver>
+        <service android:name=".EventsService" android:permission="android.permission.BIND_REMOTEVIEWS" android:exported="false" />
         <service android:name=".TasksService" android:permission="android.permission.BIND_REMOTEVIEWS" android:exported="false" />
         <provider
             android:name="androidx.core.content.FileProvider"
