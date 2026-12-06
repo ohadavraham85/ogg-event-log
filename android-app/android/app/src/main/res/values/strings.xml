@@ -8,4 +8,5 @@
     <string name="w_units">סטטוס יחידות</string>
     <string name="w_quick">הוספה מהירה — משימה או אירוע</string>
     <string name="w_events">אירועים — חיפוש והוספה</string>
+    <string name="w_cal">לוח משימות — חודש, שבוע ויום</string>
 </resources>

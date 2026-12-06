@@ -31,7 +31,7 @@ final class WidgetData {
 
     static void refreshAll(Context ctx) {
         AppWidgetManager m = AppWidgetManager.getInstance(ctx);
-        Class<?>[] all = {TasksWidget.class, UnitsWidget.class, QuickWidget.class, EventsWidget.class};
+        Class<?>[] all = {TasksWidget.class, UnitsWidget.class, QuickWidget.class, EventsWidget.class, CalendarWidget.class};
         for (Class<?> c : all) {
             int[] ids = m.getAppWidgetIds(new ComponentName(ctx, c));
             if (ids.length == 0) continue;
