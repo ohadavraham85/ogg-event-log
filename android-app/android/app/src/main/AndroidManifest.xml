@@ -48,6 +48,9 @@
             <intent-filter><action android:name="io.github.ohadavraham85.ogglog.EVENTS_FILTER" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_events_info" />
         </receiver>
+        <receiver android:name=".UpdatedReceiver" android:exported="false">
+            <intent-filter><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /></intent-filter>
+        </receiver>
         <service android:name=".EventsService" android:permission="android.permission.BIND_REMOTEVIEWS" android:exported="false" />
         <service android:name=".TasksService" android:permission="android.permission.BIND_REMOTEVIEWS" android:exported="false" />
         <provider
