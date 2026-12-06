@@ -61,7 +61,8 @@ public class EventsWidget extends AppWidgetProvider {
             v.setRemoteAdapter(R.id.list, svc);
             v.setEmptyView(R.id.list, R.id.empty);
             v.setTextViewText(R.id.empty, "open".equals(f) ? "אין אירועים פתוחים ✓" : "fault".equals(f) ? "אין תקלות ✓" : "אין אירועים כאן");
-            Intent tpl = new Intent(Intent.ACTION_VIEW, Uri.parse("ogglog://open"), ctx, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            // the template has no data: each row fills in its own ogglog:// link (a fill-in cannot replace data the template already has)
+            Intent tpl = new Intent(Intent.ACTION_VIEW).setClass(ctx, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
             v.setPendingIntentTemplate(R.id.list, PendingIntent.getActivity(ctx, 600, tpl, PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
             v.setOnClickPendingIntent(R.id.search, WidgetData.open(ctx, "search=events", 41));
             v.setOnClickPendingIntent(R.id.add, WidgetData.open(ctx, "new=choose", 42));
