@@ -2793,3 +2793,10 @@ html.tk-picking .fb-btn{display:none}
 /* the Android app's "+" (from a widget): a new task or a new event */
 .new-dlg .new-acts{display:grid;gap:10px;margin:8px 0 12px}
 .new-dlg .new-acts .btn{min-height:52px;font-size:17px}
+
+/* the "new app version" bar (Android app): fixed at the top, above the opening screen, until installed or closed */
+.apk-bar{position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);left:8px;right:8px;z-index:100000;display:flex;align-items:center;gap:8px;
+  padding:10px 12px;border-radius:14px;background:#1565A8;color:#fff;box-shadow:0 6px 20px rgba(0,0,0,.3);font-weight:700;font-size:15px}
+.apk-bar span{flex:1;min-width:0}
+.apk-bar .btn{flex:none;background:#fff;color:#1565A8;border-color:#fff}
+.apk-bar .apk-x{flex:none;background:none;border:0;color:#fff;font-size:18px;padding:4px 6px;cursor:pointer}

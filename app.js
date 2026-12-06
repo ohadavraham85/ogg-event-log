@@ -165,7 +165,7 @@ function toast(m, act){
     b.onclick=()=>{ t.classList.remove("on"); act.fn(); }; s.appendChild(b);
   }
   t.classList.toggle("act",!!act); t.classList.add("on");
-  clearTimeout(toast._t); toast._t=setTimeout(()=>t.classList.remove("on"), act?5000:2200);
+  clearTimeout(toast._t); toast._t=setTimeout(()=>t.classList.remove("on"), act?(act.ms||5000):2200);
 }
 function useCount(key){
   const c={}; events.forEach(e=>{ (e[key]||[]).forEach(v=>{ c[v]=(c[v]||0)+1; }); }); return c;
@@ -2340,7 +2340,7 @@ $("#wipeAll").onclick=async()=>{
 };
 
 /* ================= version ================= */
-const APP_VER="3.85", APP_DATE="06/12/2026";
+const APP_VER="3.86", APP_DATE="06/12/2026";
 // the beta: under the chip, the version everyone has (the site's own version.txt) and the one running here
 if(BETA){ const l=$("#verMain"), paint=v=>{ l.hidden=false; l.textContent="לכולם "+(v||"?")+" · אצלי "+APP_VER;
     l.classList.toggle("diff", !!v && v!==APP_VER); l.title = !v ? "לא הצלחתי לבדוק מה יש לכולם" : v===APP_VER ? "לכולם יש את אותה גרסה" : "בבטא יש גרסה שעוד לא פורסמה לכולם"; };
@@ -5863,16 +5863,29 @@ if(NATIVE){
       setTimeout(()=>{ if(d.tid) showTaskSoon(String(d.tid)); else if(d.open) nativeOpen(d.open); else if(String(d.tag||"").startsWith("ogg-new")) show("List"); },600); });
   }
   widgetsSoon();
-  // a newer APK (app/version.json on the site, written with each new Android build): offered once a day, installed from the browser
+  // a newer APK (app/version.json on the site, written with each new Android build): offered on every launch until it is installed,
+  // and shown in Settings → Version with the installed app version and its own button (a toast is easy to miss)
   const W=P.Widgets;
-  if(App && W) setTimeout(async()=>{ try{
-    const info=await App.getInfo(), r=await fetch("app/version.json?t="+Date.now(),{cache:"no-store"}); if(!r.ok) return;
-    const v=await r.json(), have=+info.build||0;
-    if(!(v && +v.code>have && /^https:\/\//.test(v.url||""))) return;
-    let asked=""; try{ asked=localStorage.getItem("ogg-apk-asked")||""; }catch(e){}
-    if(asked===String(v.code)+"|"+ymd(new Date())) return;
-    try{ localStorage.setItem("ogg-apk-asked", String(v.code)+"|"+ymd(new Date())); }catch(e){}
-    toast("📲 גרסה חדשה של האפליקציה ("+(v.name||v.code)+")",{label:"להתקנה", fn:()=>W.openExternal({url:v.url})});
-  }catch(e){} },6000);
+  async function apkCheck(manual){ try{
+    const info=await App.getInfo(), have=+info.build||0, line=$("#apkLine"), btn=$("#apkUpd");
+    if(line){ line.hidden=false; line.textContent="אפליקציית אנדרואיד: \u2066"+(info.version||"?")+"\u2069 (מס' "+have+")"; }
+    const r=await fetch("app/version.json?t="+Date.now(),{cache:"no-store"}); if(!r.ok){ if(manual) toast("לא הצלחתי לבדוק עדכון לאפליקציה"); return; }
+    const v=await r.json(), newer=!!(v && +v.code>have && /^https:\/\//.test(v.url||""));
+    if(btn){ btn.hidden=!newer; btn.textContent="📲 להתקנת \u2066"+(v.name||v.code)+"\u2069"; btn.onclick=()=>W.openExternal({url:v.url}); }
+    if(line && !newer) line.textContent+=" · מעודכנת ✓";
+    // a bar fixed at the top that stays until installed or closed (a toast is replaced by the next one and hidden by the opening screen)
+    let bar=$("#apkBar"); if(bar) bar.remove();
+    if(newer && (manual || sessionStorage.getItem("ogg-apk-x")!==String(v.code))){
+      bar=document.createElement("div"); bar.id="apkBar"; bar.className="apk-bar"; bar.setAttribute("role","alert");
+      const tx=document.createElement("span"); tx.textContent="📲 גרסה חדשה של האפליקציה (\u2066"+(v.name||v.code)+"\u2069)";
+      const go=document.createElement("button"); go.type="button"; go.className="btn primary"; go.textContent="להתקנה";
+      go.onclick=()=>W.openExternal({url:v.url});
+      const x=document.createElement("button"); x.type="button"; x.className="apk-x"; x.textContent="✕"; x.setAttribute("aria-label","סגור");
+      x.onclick=()=>{ try{ sessionStorage.setItem("ogg-apk-x",String(v.code)); }catch(e){} bar.remove(); };
+      bar.append(tx,go,x); document.body.appendChild(bar);
+    }
+  }catch(e){ if(manual) toast("לא הצלחתי לבדוק עדכון לאפליקציה"); } }
+  if(App && W){ setTimeout(()=>apkCheck(false),5000); App.addListener("resume",()=>apkCheck(false)); }
+  { const rb=$("#reloadApp"); if(rb && App && W) rb.addEventListener("click",()=>apkCheck(true)); }
 }
 
