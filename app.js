@@ -2340,7 +2340,7 @@ $("#wipeAll").onclick=async()=>{
 };
 
 /* ================= version ================= */
-const APP_VER="3.83", APP_DATE="06/12/2026";
+const APP_VER="3.84", APP_DATE="06/12/2026";
 // the beta: under the chip, the version everyone has (the site's own version.txt) and the one running here
 if(BETA){ const l=$("#verMain"), paint=v=>{ l.hidden=false; l.textContent="לכולם "+(v||"?")+" · אצלי "+APP_VER;
     l.classList.toggle("diff", !!v && v!==APP_VER); l.title = !v ? "לא הצלחתי לבדוק מה יש לכולם" : v===APP_VER ? "לכולם יש את אותה גרסה" : "בבטא יש גרסה שעוד לא פורסמה לכולם"; };
@@ -5805,7 +5805,13 @@ function widgetsPush(){
   const G=unitsParse(lists._units), groups=G.map(g=>{ const I=g.units.map(u=>unitInfo(u));
     return {g:g.g.split(/\s+/).pop(), ok:I.filter(x=>x.st!=="down" && x.st!=="stop").length, total:I.length, down:I.filter(x=>x.st==="down").length}; });
   const ev=events.filter(isOpen).sort((a,b)=>String(b.when||"").localeCompare(String(a.when||"")));
-  const data={ me:myName()||"", mineOpen:mine.length, today:{n:due.length, items:due.slice(0,4).map(item)},
+  // the tasks widget's list: all my open tasks, late first, then by due date (the widget filters them itself)
+  const kind=t=>!t.due ? "none" : t.due<today ? "late" : t.due===today ? "today" : "soon";
+  const rank={late:0,today:1,soon:2,none:3}, hasRem=t=>typeof remOf==="function" && !!remOf(t.id);
+  const list=mine.slice().sort((a,b)=>rank[kind(a)]-rank[kind(b)] || String(a.due||"9").localeCompare(String(b.due||"9")) || (b.no||0)-(a.no||0)).slice(0,60)
+    .map(t=>({id:t.id, no:t.no||0, t:String(t.title||"").slice(0,70), k:kind(t), d:t.due?dmy(t.due).slice(0,5):"", p:prioOf(t), s:tkStat(t),
+      w:(t.ppl||[])[0]||((t.depts||[])[0]||""), r:hasRem(t)}));
+  const data={ me:myName()||"", mineOpen:mine.length, today:{n:due.length, items:due.slice(0,4).map(item)}, tasks:list,
     units:{title:G.length ? unitsTitle() : "", groups},
     events:{open:ev.length, items:ev.slice(0,3).map(e=>({id:e.id, no:e.no||0, t:String(e.title||e.desc||"").slice(0,60), w:fmtWhen(e.when||"")}))},
     at:new Date().toTimeString().slice(0,5) };
@@ -5823,8 +5829,13 @@ function nativeOpen(url){
   let u; try{ u=new URL(url); }catch(e){ return; } const q=u.searchParams;
   const sp=$("#splash"); if(sp && !sp.hidden && window.splashEnter && !$("#spEnter").hidden) window.splashEnter();   // past the opening screen
   if(q.get("task")) return showTaskSoon(q.get("task"));
+  // from the tasks widget: ✓ completes (the usual completion window), 🔔 sets a reminder
+  if(q.get("done")){ const id=q.get("done"); showTaskSoon(id); setTimeout(()=>{ const t=tasks.find(x=>x.id===id); if(t && tkOpen(t)) openTaskDone(id); },700); return; }
+  if(q.get("bell")){ const id=q.get("bell"); showTaskSoon(id); setTimeout(()=>{ const t=tasks.find(x=>x.id===id); if(t) remOpen(t); },700); return; }
   if(q.get("new")) return nativeNew(q.get("new"));
   if(q.get("units")){ document.querySelectorAll("dialog[open]").forEach(x=>x.close()); $("#tabDash").click(); setTimeout(()=>{ const b=$("#dUnits .un-open"); if(b) b.click(); },300); return; }
+  if(q.get("search")==="tasks"){ document.querySelectorAll("dialog[open]").forEach(x=>x.close()); $("#tabTasks").click();
+    setTimeout(()=>{ const b=$("#tkSrch"); if(b && b.getAttribute("aria-expanded")!=="true") b.click(); const i=$("#tq"); if(i){ i.scrollIntoView({block:"center"}); i.focus(); } },300); return; }
   if(q.get("search")==="events"){ document.querySelectorAll("dialog[open]").forEach(x=>x.close()); show("List"); setTimeout(()=>{ const i=$("#q"); if(i){ i.scrollIntoView({block:"center"}); i.focus(); } },250); return; }
   if(q.get("event")){ const id=q.get("event"); show("List"); setTimeout(()=>{ const a=document.querySelector('#viewList .ev[data-id="'+id+'"]');
       if(a){ a.classList.add("flash"); setTimeout(()=>a.classList.remove("flash"),2200); a.scrollIntoView({block:"center"}); } },300); return; }

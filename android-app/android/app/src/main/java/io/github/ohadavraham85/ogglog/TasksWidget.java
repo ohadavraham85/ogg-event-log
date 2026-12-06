@@ -1,39 +1,77 @@
 package io.github.ohadavraham85.ogglog;
 
+import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
+import android.content.ComponentName;
 import android.content.Context;
-import android.view.View;
+import android.content.Intent;
+import android.net.Uri;
 import android.widget.RemoteViews;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/** "המשימות שלי להיום": my open tasks due today or late; a tap on a line opens that task, on the rest — my tasks. */
+/** "המשימות שלי": a coloured header (count, 🔍, ＋), filter chips (today / late / urgent / all mine — a tap filters right here)
+ *  and a scrolling list of task cards (TasksService); a card opens its task, ○ completes it, 🔔 sets a reminder. */
 public class TasksWidget extends AppWidgetProvider {
-    private static final int[] ROWS = {R.id.row1, R.id.row2, R.id.row3, R.id.row4};
+    static final String ACTION_FILTER = "io.github.ohadavraham85.ogglog.TASKS_FILTER";
+    static final String[] FILTERS = {"today", "late", "urgent", "all"};
+    private static final int[] CHIPS = {R.id.chip_today, R.id.chip_late, R.id.chip_urgent, R.id.chip_all};
+    private static final String[] NAMES = {"היום", "באיחור", "דחופות", "כל שלי"};
+
+    static String filter(Context ctx) { return ctx.getSharedPreferences("ogg_widgets", Context.MODE_PRIVATE).getString("tasks_filter", "today"); }
+
+    /** how many tasks each filter shows (the same rules as TasksService) */
+    static int count(JSONArray all, String f) {
+        int n = 0;
+        if (all != null) for (int i = 0; i < all.length(); i++) { JSONObject t = all.optJSONObject(i); if (t != null && TasksService.keep(t, f)) n++; }
+        return n;
+    }
+
+    @Override
+    public void onReceive(Context ctx, Intent intent) {
+        if (ACTION_FILTER.equals(intent.getAction())) {
+            ctx.getSharedPreferences("ogg_widgets", Context.MODE_PRIVATE).edit().putString("tasks_filter", intent.getStringExtra("f")).apply();
+            AppWidgetManager m = AppWidgetManager.getInstance(ctx);
+            int[] ids = m.getAppWidgetIds(new ComponentName(ctx, TasksWidget.class));
+            onUpdate(ctx, m, ids);
+            return;
+        }
+        super.onReceive(ctx, intent);
+    }
 
     @Override
     public void onUpdate(Context ctx, AppWidgetManager m, int[] ids) {
-        JSONObject d = WidgetData.load(ctx), today = d.optJSONObject("today");
-        JSONArray items = today != null ? today.optJSONArray("items") : null;
-        int n = today != null ? today.optInt("n", 0) : 0, open = d.optInt("mineOpen", 0);
+        JSONObject d = WidgetData.load(ctx);
+        JSONArray all = d.optJSONArray("tasks");
+        String f = filter(ctx);
         for (int id : ids) {
             RemoteViews v = new RemoteViews(ctx.getPackageName(), R.layout.widget_tasks);
-            v.setTextViewText(R.id.title, "המשימות שלי להיום" + (n > 0 ? " (" + n + ")" : ""));
-            v.setTextViewText(R.id.sub, open + " פתוחות" + (d.has("at") ? " · עודכן " + d.optString("at") : ""));
-            for (int i = 0; i < ROWS.length; i++) {
-                JSONObject it = items != null ? items.optJSONObject(i) : null;
-                if (it == null) { v.setViewVisibility(ROWS[i], View.GONE); continue; }
-                String no = it.optInt("no", 0) > 0 ? "#" + it.optInt("no") + " " : "";
-                String when = it.optString("d", "");
-                v.setTextViewText(ROWS[i], "• " + no + it.optString("t") + (when.isEmpty() ? "" : " · " + when));
-                v.setViewVisibility(ROWS[i], View.VISIBLE);
-                v.setOnClickPendingIntent(ROWS[i], WidgetData.open(ctx, "task=" + android.net.Uri.encode(it.optString("id")), 100 + i));
+            int shown = count(all, f);
+            v.setTextViewText(R.id.title, "המשימות שלי");
+            v.setTextViewText(R.id.sub, shown + " מתוך " + d.optInt("mineOpen", 0) + (d.has("at") ? " · " + d.optString("at") : ""));
+            for (int i = 0; i < CHIPS.length; i++) {
+                boolean on = FILTERS[i].equals(f);
+                v.setTextViewText(CHIPS[i], NAMES[i] + "  " + count(all, FILTERS[i]));
+                v.setInt(CHIPS[i], "setBackgroundResource", on ? R.drawable.chip_on : (i == 1 ? R.drawable.chip_red : i == 2 ? R.drawable.chip_orange : R.drawable.chip_off));
+                v.setTextColor(CHIPS[i], on ? 0xFFFFFFFF : (i == 1 ? 0xFFB71C1C : i == 2 ? 0xFFA65A00 : 0xFF0D5C63));
+                Intent fi = new Intent(ctx, TasksWidget.class).setAction(ACTION_FILTER).putExtra("f", FILTERS[i]);
+                v.setOnClickPendingIntent(CHIPS[i], PendingIntent.getBroadcast(ctx, 200 + i, fi, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
             }
-            v.setViewVisibility(R.id.empty, n == 0 ? View.VISIBLE : View.GONE);
-            v.setOnClickPendingIntent(R.id.root, WidgetData.open(ctx, "view=Tasks&mine=1", 10));
+            // the list: rows come from TasksService; a tap fills in its own link (task / done / bell)
+            Intent svc = new Intent(ctx, TasksService.class).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
+            svc.setData(Uri.parse(svc.toUri(Intent.URI_INTENT_SCHEME)));
+            v.setRemoteAdapter(R.id.list, svc);
+            v.setEmptyView(R.id.list, R.id.empty);
+            v.setTextViewText(R.id.empty, "today".equals(f) ? "אין משימות להיום ✓" : "late".equals(f) ? "אין משימות באיחור ✓" : "אין משימות כאן ✓");
+            Intent tpl = new Intent(Intent.ACTION_VIEW, Uri.parse("ogglog://open"), ctx, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            v.setPendingIntentTemplate(R.id.list, PendingIntent.getActivity(ctx, 300, tpl, PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
+            v.setOnClickPendingIntent(R.id.search, WidgetData.open(ctx, "search=tasks", 11));
+            v.setOnClickPendingIntent(R.id.add, WidgetData.open(ctx, "new=task", 12));
+            v.setOnClickPendingIntent(R.id.head, WidgetData.open(ctx, "view=Tasks&mine=1", 10));
             m.updateAppWidget(id, v);
         }
+        m.notifyAppWidgetViewDataChanged(ids, R.id.list);
     }
 }

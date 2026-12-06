@@ -1,19 +1,31 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
-    android:orientation="vertical" android:background="@drawable/widget_bg" android:padding="12dp" android:layoutDirection="rtl">
-    <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="המשימות שלי להיום"
-        android:textColor="#0E7C86" android:textSize="16sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:gravity="start"/>
-    <TextView android:id="@+id/sub" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#5A6B76" android:textSize="12sp" android:gravity="start"/>
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingTop="4dp">
-        <TextView android:id="@+id/row1" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingTop="5dp" android:paddingBottom="5dp"
-            android:textColor="#16202A" android:textSize="14sp" android:maxLines="1" android:ellipsize="end" android:visibility="gone" android:textDirection="rtl" android:gravity="start"/>
-        <TextView android:id="@+id/row2" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingTop="5dp" android:paddingBottom="5dp"
-            android:textColor="#16202A" android:textSize="14sp" android:maxLines="1" android:ellipsize="end" android:visibility="gone" android:textDirection="rtl" android:gravity="start"/>
-        <TextView android:id="@+id/row3" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingTop="5dp" android:paddingBottom="5dp"
-            android:textColor="#16202A" android:textSize="14sp" android:maxLines="1" android:ellipsize="end" android:visibility="gone" android:textDirection="rtl" android:gravity="start"/>
-        <TextView android:id="@+id/row4" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingTop="5dp" android:paddingBottom="5dp"
-            android:textColor="#16202A" android:textSize="14sp" android:maxLines="1" android:ellipsize="end" android:visibility="gone" android:textDirection="rtl" android:gravity="start"/>
-        <TextView android:id="@+id/empty" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingTop="8dp" android:text="אין משימות להיום ✓"
-            android:textColor="#17752F" android:textSize="14sp" android:gravity="start" android:visibility="gone"/>
+    android:orientation="vertical" android:background="@drawable/w_body" android:layoutDirection="rtl">
+    <LinearLayout android:id="@+id/head" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical"
+        android:background="@drawable/w_head" android:paddingStart="14dp" android:paddingEnd="10dp" android:paddingTop="10dp" android:paddingBottom="10dp">
+        <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical">
+            <TextView android:id="@+id/title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="המשימות שלי" android:textColor="#FFFFFF" android:textSize="17sp" android:textStyle="bold"/>
+            <TextView android:id="@+id/sub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#DDF2F5" android:textSize="12sp"/>
+        </LinearLayout>
+        <TextView android:id="@+id/search" android:layout_width="wrap_content" android:layout_height="36dp" android:paddingStart="14dp" android:paddingEnd="14dp" android:gravity="center"
+            android:text="🔍 חיפוש" android:textColor="#0D3B66" android:textSize="13sp" android:textStyle="bold" android:background="@drawable/w_round_white" android:contentDescription="חיפוש משימות"/>
+        <TextView android:id="@+id/add" android:layout_width="36dp" android:layout_height="36dp" android:layout_marginStart="6dp" android:gravity="center" android:text="＋"
+            android:textColor="#FFFFFF" android:textSize="20sp" android:textStyle="bold" android:background="@drawable/w_round_glass" android:contentDescription="משימה חדשה"/>
     </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:paddingStart="8dp" android:paddingEnd="8dp" android:paddingTop="8dp" android:paddingBottom="4dp">
+        <TextView android:id="@+id/chip_today" android:layout_width="0dp" android:layout_weight="1" android:layout_height="32dp" android:layout_marginStart="3dp" android:layout_marginEnd="3dp"
+            android:gravity="center" android:textSize="12sp" android:textStyle="bold" android:maxLines="1" android:background="@drawable/chip_off"/>
+        <TextView android:id="@+id/chip_late" android:layout_width="0dp" android:layout_weight="1" android:layout_height="32dp" android:layout_marginStart="3dp" android:layout_marginEnd="3dp"
+            android:gravity="center" android:textSize="12sp" android:textStyle="bold" android:maxLines="1" android:background="@drawable/chip_off"/>
+        <TextView android:id="@+id/chip_urgent" android:layout_width="0dp" android:layout_weight="1" android:layout_height="32dp" android:layout_marginStart="3dp" android:layout_marginEnd="3dp"
+            android:gravity="center" android:textSize="12sp" android:textStyle="bold" android:maxLines="1" android:background="@drawable/chip_off"/>
+        <TextView android:id="@+id/chip_all" android:layout_width="0dp" android:layout_weight="1" android:layout_height="32dp" android:layout_marginStart="3dp" android:layout_marginEnd="3dp"
+            android:gravity="center" android:textSize="12sp" android:textStyle="bold" android:maxLines="1" android:background="@drawable/chip_off"/>
+    </LinearLayout>
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        <ListView android:id="@+id/list" android:layout_width="match_parent" android:layout_height="match_parent" android:divider="@null" android:dividerHeight="0dp"
+            android:paddingStart="8dp" android:paddingEnd="8dp" android:paddingBottom="8dp" android:clipToPadding="false" android:scrollbars="none"/>
+        <TextView android:id="@+id/empty" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:text="אין משימות להיום ✓"
+            android:textColor="#17752F" android:textSize="15sp" android:textStyle="bold"/>
+    </FrameLayout>
 </LinearLayout>
