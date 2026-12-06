@@ -2340,7 +2340,7 @@ $("#wipeAll").onclick=async()=>{
 };
 
 /* ================= version ================= */
-const APP_VER="3.87", APP_DATE="06/12/2026";
+const APP_VER="3.88", APP_DATE="06/12/2026";
 // the beta: under the chip, the version everyone has (the site's own version.txt) and the one running here
 if(BETA){ const l=$("#verMain"), paint=v=>{ l.hidden=false; l.textContent="לכולם "+(v||"?")+" · אצלי "+APP_VER;
     l.classList.toggle("diff", !!v && v!==APP_VER); l.title = !v ? "לא הצלחתי לבדוק מה יש לכולם" : v===APP_VER ? "לכולם יש את אותה גרסה" : "בבטא יש גרסה שעוד לא פורסמה לכולם"; };
@@ -5836,8 +5836,10 @@ function nativeOpen(url){
   const sp=$("#splash"); if(sp && !sp.hidden && window.splashEnter && !$("#spEnter").hidden) window.splashEnter();   // past the opening screen
   if(q.get("task")) return showTaskSoon(q.get("task"));
   // from the tasks widget: ✓ completes (the usual completion window), 🔔 sets a reminder
-  if(q.get("done")){ const id=q.get("done"); showTaskSoon(id); setTimeout(()=>{ const t=tasks.find(x=>x.id===id); if(t && tkOpen(t)) openTaskDone(id); },700); return; }
-  if(q.get("bell")){ const id=q.get("bell"); showTaskSoon(id); setTimeout(()=>{ const t=tasks.find(x=>x.id===id); if(t) remOpen(t); },700); return; }
+  // when the widget starts the app, the tasks are still coming from the cloud: wait for the task (up to 20 seconds), then open the window
+  const whenTask=(id,fn)=>{ let n=0; const go=()=>{ const t=tasks.find(x=>x.id===id); if(t) setTimeout(()=>fn(t),500); else if(++n<40) setTimeout(go,500); else toast("המשימה לא נמצאה"); }; go(); };
+  if(q.get("done")){ const id=q.get("done"); showTaskSoon(id); whenTask(id,t=>{ if(tkOpen(t)) openTaskDone(id); else toast("המשימה כבר סגורה"); }); return; }
+  if(q.get("bell")){ const id=q.get("bell"); showTaskSoon(id); whenTask(id,t=>remOpen(t)); return; }
   if(q.get("new")) return nativeNew(q.get("new"));
   if(q.get("units")){ document.querySelectorAll("dialog[open]").forEach(x=>x.close()); $("#tabDash").click(); setTimeout(()=>{ const b=$("#dUnits .un-open"); if(b) b.click(); },300); return; }
   if(q.get("search")==="tasks"){ document.querySelectorAll("dialog[open]").forEach(x=>x.close()); $("#tabTasks").click();
