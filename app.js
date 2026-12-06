@@ -2340,7 +2340,7 @@ $("#wipeAll").onclick=async()=>{
 };
 
 /* ================= version ================= */
-const APP_VER="3.90", APP_DATE="06/12/2026";
+const APP_VER="3.91", APP_DATE="06/12/2026";
 // the beta: under the chip, the version everyone has (the site's own version.txt) and the one running here
 if(BETA){ const l=$("#verMain"), paint=v=>{ l.hidden=false; l.textContent="לכולם "+(v||"?")+" · אצלי "+APP_VER;
     l.classList.toggle("diff", !!v && v!==APP_VER); l.title = !v ? "לא הצלחתי לבדוק מה יש לכולם" : v===APP_VER ? "לכולם יש את אותה גרסה" : "בבטא יש גרסה שעוד לא פורסמה לכולם"; };
@@ -2433,7 +2433,8 @@ function autoUpdate(v){
 }
 async function checkUpdate(){
   const v=await latestVersion(); const bar=$("#updBar");
-  if(v && newer(v,APP_VER)){ $("#updTxt").textContent="גרסה חדשה "+v+" זמינה (יש לך "+APP_VER+")"; bar.hidden=false; }   // no automatic reload: the banner "עדכן עכשיו" waits for the user
+  // in the Android app, while a newer APK is offered (#apkBar at the top) this bar waits: one notice at a time
+  if(v && newer(v,APP_VER) && !$("#apkBar")){ $("#updTxt").textContent="גרסה חדשה "+v+" זמינה (יש לך "+APP_VER+")"; bar.hidden=false; }   // no automatic reload: the banner "עדכן עכשיו" waits for the user
   else bar.hidden=true;
   return v;
 }
@@ -5885,6 +5886,7 @@ if(NATIVE){
       const x=document.createElement("button"); x.type="button"; x.className="apk-x"; x.textContent="✕"; x.setAttribute("aria-label","סגור");
       x.onclick=()=>{ try{ sessionStorage.setItem("ogg-apk-x",String(v.code)); }catch(e){} bar.remove(); };
       bar.append(tx,go,x); document.body.appendChild(bar);
+      const ub=$("#updBar"); if(ub) ub.hidden=true;   // one notice at a time: the site's own update bar waits until the app is updated
     }
   }catch(e){ if(manual) toast("לא הצלחתי לבדוק עדכון לאפליקציה"); } }
   if(App && W){ setTimeout(()=>apkCheck(false),5000); App.addListener("resume",()=>apkCheck(false)); }
