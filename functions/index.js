@@ -265,9 +265,13 @@ exports.remindTick = onSchedule({ schedule: "every 5 minutes", region: REGION, t
     const no = d.data().notifOff;
     if (due.length && !(Array.isArray(no) && no.includes("rem"))) {
       const tokens = await db.collection("push").where("mail", "==", mail).get(), sends = [];
+      // up to three ring one by one; more (the daily 07:00 bells) come as one notification that lists them
+      const msgs = due.length <= 3
+        ? due.map(r => ({ title: "🔔 תזכורת", body: String(r.title || "משימה"), tag: "ogg-task-" + r.tid, tid: String(r.tid || "") }))
+        : [{ title: "🔔 " + due.length + " משימות פתוחות", body: due.slice(0, 8).map(r => String(r.title || "משימה")).join("\n") + (due.length > 8 ? "\nועוד " + (due.length - 8) : ""),
+             tag: "ogg-task-day", open: "ogglog://open?view=Tasks&mine=1" }];
       tokens.docs.forEach(t => { if (!t.data().token) return;
-        due.forEach(r => sends.push({ ref: t.ref, mail, plat: t.data().platform, ch: "reminders", msg: { token: t.data().token,
-          data: { title: "🔔 תזכורת", body: String(r.title || "משימה"), tag: "ogg-task-" + r.tid, tid: String(r.tid || "") }, webpush: WEBPUSH } })); });
+        msgs.forEach(data => sends.push({ ref: t.ref, mail, plat: t.data().platform, ch: "reminders", msg: { token: t.data().token, data, webpush: WEBPUSH } })); });
       await sendAll(sends);
     }
     await d.ref.update({ reminders: rest, remNext: rest.length ? Math.min(...rest.map(r => r.at)) : null }).catch(() => {});
