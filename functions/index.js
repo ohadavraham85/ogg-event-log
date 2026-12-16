@@ -250,7 +250,16 @@ exports.remindTick = onSchedule({ schedule: "every 5 minutes", region: REGION, t
   const q = await db.collection("meta").where("remNext", "<=", now).get();
   for (const d of q.docs) {
     if (!d.id.startsWith("me-")) continue;
-    const mail = d.id.slice(3), R = (Array.isArray(d.data().reminders) ? d.data().reminders : []).filter(r => r && r.at);
+    const mail = d.id.slice(3);
+    let R = (Array.isArray(d.data().reminders) ? d.data().reminders : []).filter(r => r && r.at);
+    // a reminder on a task that was completed or deleted since is dropped — not sent, and a repeating one stops
+    // (a personal task, "p:…", lives only on the phone: it is kept)
+    const tids = [...new Set(R.filter(r => r.at <= now && r.tid && !String(r.tid).startsWith("p:")).map(r => String(r.tid)))];
+    if (tids.length) {
+      const docs = await db.getAll(...tids.map(t => db.doc("meta/task-" + t))).catch(() => []);
+      const closed = new Set(docs.filter(x => x.exists && (x.data()._del || x.data().status === "הושלמה")).map(x => String(x.id).slice(5)));
+      if (closed.size) R = R.filter(r => !closed.has(String(r.tid)));
+    }
     const due = R.filter(r => r.at <= now), rest = R.filter(r => r.at > now)
       .concat(due.filter(r => r.rep).map(r => ({ ...r, at: nextAt(r.at, r.rep, now) })).filter(r => r.at > now));
     const no = d.data().notifOff;
