@@ -29,6 +29,12 @@ final class WidgetData {
         return PendingIntent.getActivity(ctx, code, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
+    /** ⟳: a background refresh (WidgetRefresh) — the app is not opened */
+    static PendingIntent refresh(Context ctx, int code) {
+        Intent i = new Intent(ctx, RefreshReceiver.class);
+        return PendingIntent.getBroadcast(ctx, code, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
     static void refreshAll(Context ctx) {
         AppWidgetManager m = AppWidgetManager.getInstance(ctx);
         Class<?>[] all = {TasksWidget.class, UnitsWidget.class, QuickWidget.class, EventsWidget.class, CalendarWidget.class};

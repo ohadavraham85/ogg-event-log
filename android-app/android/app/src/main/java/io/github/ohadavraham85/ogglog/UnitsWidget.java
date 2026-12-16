@@ -20,6 +20,7 @@ public class UnitsWidget extends AppWidgetProvider {
 
     @Override
     public void onUpdate(Context ctx, AppWidgetManager m, int[] ids) {
+        WidgetRefresh.schedule(ctx);
         JSONObject d = WidgetData.load(ctx), u = d.optJSONObject("units");
         JSONArray gs = u != null ? u.optJSONArray("groups") : null;
         String title = u != null && !u.optString("title").isEmpty() ? u.optString("title") : "סטטוס יחידות";
@@ -50,7 +51,7 @@ public class UnitsWidget extends AppWidgetProvider {
                 v.setTextColor(ROWS[i][4], dl != null && dl.length() > 0 ? 0xFFB71C1C : 0xFF3A5A66);
             }
             v.setOnClickPendingIntent(R.id.root, WidgetData.open(ctx, "units=1", 20));
-            v.setOnClickPendingIntent(R.id.refresh, WidgetData.open(ctx, "refresh=1", 21));
+            v.setOnClickPendingIntent(R.id.refresh, WidgetData.refresh(ctx, 21));
             m.updateAppWidget(id, v);
         }
     }

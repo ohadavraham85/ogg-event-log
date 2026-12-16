@@ -128,6 +128,7 @@ public class CalendarWidget extends AppWidgetProvider {
 
     @Override
     public void onUpdate(Context ctx, AppWidgetManager m, int[] ids) {
+        WidgetRefresh.schedule(ctx);
         String md = mode(ctx);
         boolean st = showTasks(ctx), se = showEvents(ctx);
         Calendar sel = sel(ctx), today = today();
@@ -149,7 +150,7 @@ public class CalendarWidget extends AppWidgetProvider {
                 v.setOnClickPendingIntent(shows[i][0], op(ctx, i == 0 ? "tasks" : "events", null, 720 + i));
             }
             v.setTextViewText(R.id.title, st && se ? "לוח שנה" : st ? "לוח משימות" : "לוח אירועים");
-            v.setOnClickPendingIntent(R.id.refresh, WidgetData.open(ctx, "refresh=1", 74));
+            v.setOnClickPendingIntent(R.id.refresh, WidgetData.refresh(ctx, 74));
             v.setOnClickPendingIntent(R.id.prev, op(ctx, "prev", null, 701));
             v.setOnClickPendingIntent(R.id.next, op(ctx, "next", null, 702));
             v.setOnClickPendingIntent(R.id.today, op(ctx, "today", null, 703));

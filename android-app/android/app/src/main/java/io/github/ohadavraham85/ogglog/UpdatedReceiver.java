@@ -8,6 +8,6 @@ import android.content.Intent;
 public class UpdatedReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context ctx, Intent intent) {
-        if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(intent.getAction())) WidgetData.refreshAll(ctx);
+        if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(intent.getAction())) { WidgetData.refreshAll(ctx); WidgetRefresh.schedule(ctx); }
     }
 }

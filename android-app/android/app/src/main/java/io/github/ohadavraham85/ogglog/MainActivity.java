@@ -9,5 +9,6 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(WidgetsPlugin.class);   // the widgets' data, written by the web app
         super.onCreate(savedInstanceState);
+        WidgetRefresh.schedule(this);          // the widgets refresh by themselves every 15 minutes
     }
 }

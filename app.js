@@ -5,6 +5,8 @@ var TV = /[?&]tv=1\b/.test(location.search);
 var BETA = /\/beta\//.test(location.pathname);   // the test copy (…/beta/): marked in the header, its own cache
 // inside the Android app (APK — android-app/): the same app, plus widgets on the home screen and the phone's own notifications
 var NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+// the Android app's background widget refresh loads the site in a hidden WebView with "OggWidgets" (see the end of the file)
+var HEADLESS = !!window.OggWidgets;
 
 /* ================= seed lists ================= */
 const SEED = {
@@ -2343,7 +2345,7 @@ $("#wipeAll").onclick=async()=>{
 };
 
 /* ================= version ================= */
-const APP_VER="3.99", APP_DATE="16/12/2026";
+const APP_VER="4.00", APP_DATE="16/12/2026";
 // the beta: under the chip, the version everyone has (the site's own version.txt) and the one running here
 if(BETA){ const l=$("#verMain"), paint=v=>{ l.hidden=false; l.textContent="לכולם "+(v||"?")+" · אצלי "+APP_VER;
     l.classList.toggle("diff", !!v && v!==APP_VER); l.title = !v ? "לא הצלחתי לבדוק מה יש לכולם" : v===APP_VER ? "לכולם יש את אותה גרסה" : "בבטא יש גרסה שעוד לא פורסמה לכולם"; };
@@ -5814,7 +5816,8 @@ $("#docClose").onclick=()=>$("#dlgDoc").close();
 var widgetsT=null;
 function widgetsSoon(){ if(!NATIVE) return; clearTimeout(widgetsT); widgetsT=setTimeout(()=>safely("widgets",widgetsPush),1500); }
 function widgetsPush(){
-  const W=window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Widgets; if(!W) return;
+  const W=(window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Widgets)
+    || (HEADLESS && {update:o=>{ window.OggWidgets.update(o.json); return Promise.resolve(); }}); if(!W) return;
   const today=ymd(new Date()), mine=tasks.filter(t=>!t.priv && tkOpen(t) && isMine(t));
   const due=mine.filter(t=>t.due && t.due<=today).sort((a,b)=>String(a.due).localeCompare(String(b.due)));
   const item=t=>({id:t.id, no:t.no||0, t:String(t.title||"").slice(0,60), d:t.due ? (t.due<today?"באיחור":"היום") : ""});
@@ -5927,3 +5930,9 @@ if(NATIVE){
   { const rb=$("#reloadApp"); if(rb && App && W) rb.addEventListener("click",()=>apkCheck(true)); }
 }
 
+/* the background widget refresh (Android app, every 15 minutes and on ⟳): this page runs hidden — wait for the cloud
+   (up to 40 seconds), send the widgets their data, and tell the app it is done */
+if(HEADLESS){ let n=0;
+  const go=()=>{ if(CLOUD_ON && !(window.CLOUD_READY && window.TASKS_READY) && ++n<80) return setTimeout(go,500);
+    setTimeout(()=>{ safely("widgets",widgetsPush); setTimeout(()=>{ try{ window.OggWidgets.done(); }catch(e){} },1500); },2000); };
+  setTimeout(go,1000); }
