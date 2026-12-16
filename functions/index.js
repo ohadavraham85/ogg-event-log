@@ -41,9 +41,17 @@ async function team() {
 
 const WEBPUSH = { headers: { Urgency: "high", TTL: String(24 * 3600) } };
 // send, then note on each device how it went (the app shows it: "פוש אחרון נשלח…" / why it failed); forget removed devices
+/* the Android app (APK) gets the phone's own notification, in one of its kinds ("channels": urgent / tasks / reminders /
+   events / updates — each person can set each one's sound in the phone); a browser gets the data, and its service worker shows it */
+function forDevice(s) {
+  if (s.plat !== "android") return s.msg;
+  const d = s.msg.data || {};
+  return { token: s.msg.token, data: d, android: { priority: "high",
+    notification: { title: String(d.title || ""), body: String(d.body || ""), channelId: s.ch || "tasks", tag: String(d.tag || "ogg") } } };
+}
 async function sendAll(sends) {
   if (!sends.length) return;
-  const res = await getMessaging().sendEach(sends.map(s => s.msg));
+  const res = await getMessaging().sendEach(sends.map(forDevice));
   await Promise.all(res.responses.map((r, i) => {
     const code = r.error && r.error.code, ref = sends[i].ref;
     if (code === "messaging/registration-token-not-registered" || code === "messaging/invalid-registration-token") return ref.delete().catch(() => {});
@@ -93,7 +101,8 @@ exports.taskPush = onDocumentWritten({ document: "meta/{doc}", region: REGION, d
     const body = news.slice(0, 4).map(n => (n.by && n.by !== who ? n.by + ": " : "") + n.text).join("\n") + (news.length > 4 ? "\n…" : "");
     const head = news.some(n => n.kind === "assign" && /הוקצתה/.test(n.text)) ? "הוקצתה לך משימה" : "משימה · " + who;
     // a tag of its own for each message: several changes to one task no longer replace each other on the phone
-    sends.push({ ref: d.ref, mail, msg: { token: p.token, data: { title: head, body: (t.title || "") + "\n" + body, tag: "ogg-task-" + tid + "-" + Date.now().toString(36), tid }, webpush: WEBPUSH } });
+    const hot = t.prio === "דחופה" || /שבר/.test(String(t.type || "")), ch = hot ? "urgent" : news.some(n => n.kind === "assign") ? "tasks" : "updates";
+    sends.push({ ref: d.ref, mail, plat: p.platform, ch, msg: { token: p.token, data: { title: head, body: (t.title || "") + "\n" + body, tag: "ogg-task-" + tid + "-" + Date.now().toString(36), tid }, webpush: WEBPUSH } });
   });
   await sendAll(sends);
 });
@@ -116,7 +125,8 @@ exports.eventPush = onDocumentWritten({ document: "events/{id}", region: REGION,
   const sends = [];
   tokens.docs.forEach(d => { const p = d.data(), mail = String(p.mail || "").toLowerCase(), m = members.get(mail);
     if (!m || mail === writer || m.role === "viewer" || !p.token || (off.get(mail) || []).includes("ev")) return;
-    sends.push({ ref: d.ref, mail, msg: { token: p.token, data: { title: "אירוע חדש ביומן", body, tag: "ogg-new-" + ev.params.id }, webpush: WEBPUSH } }); });
+    sends.push({ ref: d.ref, mail, plat: p.platform, ch: (after.type || []).some(x => /תקלה/.test(String(x))) ? "urgent" : "events",
+      msg: { token: p.token, data: { title: "אירוע חדש ביומן", body, tag: "ogg-new-" + ev.params.id, open: "ogglog://open?event=" + ev.params.id }, webpush: WEBPUSH } }); });
   await sendAll(sends);
 });
 /* the morning reminder, from the server (07:00): each person gets the open tasks due today that are theirs (assigned to them or
@@ -145,7 +155,7 @@ exports.dueMorning = onSchedule({ schedule: "0 7 * * *", region: REGION, timeZon
   tokens.docs.forEach(d => { const p = d.data(), mail = String(p.mail || "").toLowerCase(), P = per.get(mail); if (!P || !p.token) return;
     const mine = p.all !== false ? P.all : P.mine; if (!mine.length) return;                // the manager's device setting decides: all, or only theirs
     const body = mine.slice(0, 5).map(t => "• " + (t.no ? "#" + t.no + " " : "") + (t.title || "משימה")).join("\n") + (mine.length > 5 ? "\n…ועוד " + (mine.length - 5) : "");
-    sends.push({ ref: d.ref, mail, msg: { token: p.token, data: { title: "🔔 להיום: " + (mine.length === 1 ? "משימה אחת" : mine.length + " משימות"), body,
+    sends.push({ ref: d.ref, mail, plat: p.platform, ch: "reminders", msg: { token: p.token, data: { title: "🔔 להיום: " + (mine.length === 1 ? "משימה אחת" : mine.length + " משימות"), body,
       tag: "ogg-task-today-" + today, tid: mine.length === 1 ? String(mine[0].id) : "" }, webpush: WEBPUSH } }); });
   await sendAll(sends);
 });
@@ -165,7 +175,7 @@ async function replyPush(mail, before, after) {
   if (Array.isArray(after.notifOff) && after.notifOff.includes("fb")) return;
   const tokens = await db.collection("push").where("mail", "==", mail).get();
   const r = fresh[fresh.length - 1];
-  await sendAll(tokens.docs.filter(d => d.data().token).map(d => ({ ref: d.ref, mail, msg: { token: d.data().token,
+  await sendAll(tokens.docs.filter(d => d.data().token).map(d => ({ ref: d.ref, mail, plat: d.data().platform, ch: "updates", msg: { token: d.data().token,
     data: { title: "תשובה למשוב שלך" + (r.by ? " · " + r.by : ""), body: String(r.text || ""), tag: "ogg-fbr" }, webpush: WEBPUSH } })));
 }
 
@@ -181,7 +191,7 @@ exports.pushTest = onDocumentWritten({ document: "push/{tok}", region: REGION, d
     if (before && after && before.mail) await countDevices(String(before.mail).toLowerCase());
   }
   if (!after || !after.test || !after.token || (before && before.test === after.test)) return;
-  await sendAll([{ ref: ev.data.after.ref, mail: String(after.mail || "").toLowerCase(), msg: { token: after.token,
+  await sendAll([{ ref: ev.data.after.ref, mail: String(after.mail || "").toLowerCase(), plat: after.platform, ch: "tasks", msg: { token: after.token,
     data: { title: "בדיקה", body: "התראות פוש עובדות במכשיר הזה ✅", tag: "ogg-test", test: "1" }, webpush: WEBPUSH } }]);
 });
 
@@ -240,15 +250,28 @@ exports.remindTick = onSchedule({ schedule: "every 5 minutes", region: REGION, t
   const q = await db.collection("meta").where("remNext", "<=", now).get();
   for (const d of q.docs) {
     if (!d.id.startsWith("me-")) continue;
-    const mail = d.id.slice(3), R = (Array.isArray(d.data().reminders) ? d.data().reminders : []).filter(r => r && r.at);
+    const mail = d.id.slice(3);
+    let R = (Array.isArray(d.data().reminders) ? d.data().reminders : []).filter(r => r && r.at);
+    // a reminder on a task that was completed or deleted since is dropped — not sent, and a repeating one stops
+    // (a personal task, "p:…", lives only on the phone: it is kept)
+    const tids = [...new Set(R.filter(r => r.at <= now && r.tid && !String(r.tid).startsWith("p:")).map(r => String(r.tid)))];
+    if (tids.length) {
+      const docs = await db.getAll(...tids.map(t => db.doc("meta/task-" + t))).catch(() => []);
+      const closed = new Set(docs.filter(x => x.exists && (x.data()._del || x.data().status === "הושלמה")).map(x => String(x.id).slice(5)));
+      if (closed.size) R = R.filter(r => !closed.has(String(r.tid)));
+    }
     const due = R.filter(r => r.at <= now), rest = R.filter(r => r.at > now)
       .concat(due.filter(r => r.rep).map(r => ({ ...r, at: nextAt(r.at, r.rep, now) })).filter(r => r.at > now));
     const no = d.data().notifOff;
     if (due.length && !(Array.isArray(no) && no.includes("rem"))) {
       const tokens = await db.collection("push").where("mail", "==", mail).get(), sends = [];
+      // up to three ring one by one; more (the daily 07:00 bells) come as one notification that lists them
+      const msgs = due.length <= 3
+        ? due.map(r => ({ title: "🔔 תזכורת", body: String(r.title || "משימה"), tag: "ogg-task-" + r.tid, tid: String(r.tid || "") }))
+        : [{ title: "🔔 " + due.length + " משימות פתוחות", body: due.slice(0, 8).map(r => String(r.title || "משימה")).join("\n") + (due.length > 8 ? "\nועוד " + (due.length - 8) : ""),
+             tag: "ogg-task-day", open: "ogglog://open?view=Tasks&mine=1" }];
       tokens.docs.forEach(t => { if (!t.data().token) return;
-        due.forEach(r => sends.push({ ref: t.ref, mail, msg: { token: t.data().token,
-          data: { title: "🔔 תזכורת", body: String(r.title || "משימה"), tag: "ogg-task-" + r.tid, tid: String(r.tid || "") }, webpush: WEBPUSH } })); });
+        msgs.forEach(data => sends.push({ ref: t.ref, mail, plat: t.data().platform, ch: "reminders", msg: { token: t.data().token, data, webpush: WEBPUSH } })); });
       await sendAll(sends);
     }
     await d.ref.update({ reminders: rest, remNext: rest.length ? Math.min(...rest.map(r => r.at)) : null }).catch(() => {});

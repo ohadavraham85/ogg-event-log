@@ -3,6 +3,8 @@ const $ = s => document.querySelector(s);
 /* office screen ("מסך משרד"): ?tv=1 in the address, or signed in as a "צופה" — the app shows only the big rotating screen */
 var TV = /[?&]tv=1\b/.test(location.search);
 var BETA = /\/beta\//.test(location.pathname);   // the test copy (…/beta/): marked in the header, its own cache
+// inside the Android app (APK — android-app/): the same app, plus widgets on the home screen and the phone's own notifications
+var NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 
 /* ================= seed lists ================= */
 const SEED = {
@@ -163,7 +165,7 @@ function toast(m, act){
     b.onclick=()=>{ t.classList.remove("on"); act.fn(); }; s.appendChild(b);
   }
   t.classList.toggle("act",!!act); t.classList.add("on");
-  clearTimeout(toast._t); toast._t=setTimeout(()=>t.classList.remove("on"), act?5000:2200);
+  clearTimeout(toast._t); toast._t=setTimeout(()=>t.classList.remove("on"), act?(act.ms||5000):2200);
 }
 function useCount(key){
   const c={}; events.forEach(e=>{ (e[key]||[]).forEach(v=>{ c[v]=(c[v]||0)+1; }); }); return c;
@@ -857,10 +859,13 @@ function syncTaskFromEvent(e){
   } else return null;
   saveTasks(); return {t, prev};
 }
-// tasks whose event was reopened before this was linked (or on another device): back to the open tasks
+// tasks whose event was reopened after they were completed: back to the open tasks. Only when the event's last change is newer than
+// the task's — an event that looks open only because this device's copy is older (the task's completion arrived before its event's,
+// or the phone was off for a while) must not reopen it: that reopened completed tasks for the whole team.
 function reconcileTaskEvents(){
   if(typeof isViewer==="function" && isViewer()) return;
-  tasks.forEach(t=>{ if(tkOpen(t) || !t.eventId || t._del) return; const e=events.find(x=>x.id===t.eventId); if(e && isOpen(e)) syncTaskFromEvent(e); });
+  tasks.forEach(t=>{ if(tkOpen(t) || !t.eventId || t._del) return; const e=events.find(x=>x.id===t.eventId);
+    if(e && isOpen(e) && String(e.ts||"") > String(t.upd||"")) syncTaskFromEvent(e); });
 }
 function reopenTask(t){
   const prev={status:t.status, doneAt:t.doneAt, doneBy:t.doneBy, log:(t.log||[]).slice()};
@@ -938,7 +943,7 @@ function renderStats(){
   });
   $("#cnt").textContent = events.length? "("+open+"/"+events.length+")":"";   // open out of all, like the tasks tab
 }
-function renderAll(){ normAll(); if(typeof paintUnitsCfg==="function") paintUnitsCfg(); paintRows(); renderFilters(); renderList(); renderStats(); renderMgr(); if(!$("#viewDash").hidden) renderDash(); if(!$("#viewCal").hidden) renderCal(); updateBadge(); paintNewCount(); }
+function renderAll(){ normAll(); if(typeof widgetsSoon==="function") widgetsSoon(); if(typeof paintUnitsCfg==="function") paintUnitsCfg(); paintRows(); renderFilters(); renderList(); renderStats(); renderMgr(); if(!$("#viewDash").hidden) renderDash(); if(!$("#viewCal").hidden) renderCal(); updateBadge(); paintNewCount(); }
 $("#q").oninput=renderList; $("#fType").onchange=renderList; $("#fLoc").onchange=renderList;
 
 /* ================= dashboard ================= */
@@ -2338,7 +2343,7 @@ $("#wipeAll").onclick=async()=>{
 };
 
 /* ================= version ================= */
-const APP_VER="3.81", APP_DATE="18/11/2026";
+const APP_VER="3.99", APP_DATE="16/12/2026";
 // the beta: under the chip, the version everyone has (the site's own version.txt) and the one running here
 if(BETA){ const l=$("#verMain"), paint=v=>{ l.hidden=false; l.textContent="לכולם "+(v||"?")+" · אצלי "+APP_VER;
     l.classList.toggle("diff", !!v && v!==APP_VER); l.title = !v ? "לא הצלחתי לבדוק מה יש לכולם" : v===APP_VER ? "לכולם יש את אותה גרסה" : "בבטא יש גרסה שעוד לא פורסמה לכולם"; };
@@ -2431,8 +2436,11 @@ function autoUpdate(v){
 }
 async function checkUpdate(){
   const v=await latestVersion(); const bar=$("#updBar");
-  if(v && newer(v,APP_VER)){ $("#updTxt").textContent="גרסה חדשה "+v+" זמינה (יש לך "+APP_VER+")"; bar.hidden=false; }   // no automatic reload: the banner "עדכן עכשיו" waits for the user
+  // in the Android app, while a newer APK is offered (#apkBar at the top) this bar waits: one notice at a time
+  if(v && newer(v,APP_VER) && !$("#apkBar")){ $("#updTxt").textContent="גרסה חדשה "+v+" זמינה (יש לך "+APP_VER+")"; bar.hidden=false; }   // no automatic reload: the banner "עדכן עכשיו" waits for the user
   else bar.hidden=true;
+  // the Android app: its widgets need the newest site, so in the first half-minute after it opens (nothing written yet) it updates by itself
+  if(NATIVE && v && newer(v,APP_VER) && performance.now()<30e3 && quietNow()) autoUpdate(v);
   return v;
 }
 $("#updGo").onclick=hardUpdate;
@@ -2538,6 +2546,8 @@ function saveTasks(){
 }
 const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const tkOpen=t=>t.status!=="הושלמה";
+// a task's start date: the one set for it, else the day it was opened
+const tkStartOf=t=>t.start || (t.created ? ymd(new Date(t.created)) : "");
 const tkStat=t=>t.status==="בטיפול" ? "בטיפול" : t.status==="בהמתנה" || t.status==="HOLD" ? "בהמתנה" : "פתוחה";   // an open task: פתוחה / בטיפול / בהמתנה (v2.53 wrote "HOLD")
 /* order of the open tasks: newest first (default), by due date, or by priority — picked above the list, kept on the device */
 let tkSort="new"; try{ tkSort=localStorage.getItem("ogg-tk-sort")||"new"; }catch(e){}
@@ -3089,9 +3099,10 @@ async function openFile(m){
     $("#imgView").src=url; $("#imgView").alt=m.name; $("#imgName").textContent=m.name+" · "+kb(m.size)+(m.by?" · "+m.by:"")+(m.at?" · "+fmtWhen(m.at):"");
     $("#imgDl").href=url; $("#imgDl").download=m.name; $("#dlgImg").showModal();
     $("#dlgImg").addEventListener("close",()=>setTimeout(()=>URL.revokeObjectURL(url),500),{once:true});
+  } else if(ty==="application/pdf" || isSheet(m, rec) || ty==="text/plain"){
+    viewDoc(m, rec, url, ty);                                     // PDF, Excel and text open inside the app
   } else {
     const a=document.createElement("a"); a.href=url; a.download=m.name;
-    if(ty==="application/pdf" || ty==="text/plain"){ a.target="_blank"; a.rel="noopener"; a.removeAttribute("download"); }
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),60000);
   }
 }
@@ -3193,7 +3204,7 @@ function exportTasksCsv(rows){
   const esc=csvEsc;
   const body=rows.map(t=>{ const ck=(t.check||[]).filter(x=>x&&!x.del);
     return [t.no||"", (t.files||[]).filter(x=>x&&!x.del).map(x=>x.name).join("; "), t.title||"", t.status||"", prioOf(t), t.type||"", (t.ppl||[])[0]||"", (t.ppl||[]).slice(1).join("; "), (t.depts||[]).join("; "),
-      (t.loc||[]).join("; "), (t.eq||[]).join("; "), dmy(t.start||""), dmy(t.due||""), t.rep?repLabel(t.rep):"",
+      (t.loc||[]).join("; "), (t.eq||[]).join("; "), dmy(tkStartOf(t)), dmy(t.due||""), t.rep?repLabel(t.rep):"",
       ck.length ? ck.filter(x=>x.done).length+"/"+ck.length+" — "+ck.map(x=>(x.done?"✓ ":"○ ")+x.text).join("; ") : "",
       t.desc||"", (t.log||[]).slice().sort((x,y)=>String(x.at).localeCompare(String(y.at))).map(l=>fmtWhen(l.at)+" "+(l.by?l.by+": ":"")+l.text).join("\n"),
       t.created?fmtWhen(t.created):"", t.doneAt?fmtWhen(t.doneAt):"", t.doneBy||"", t.act||""].map(esc).join(","); });
@@ -3286,7 +3297,7 @@ function renderTasks(){ normAll();
         const el=SL.extra.lastChild; el.title="מונה: "+nf(t.hrs.cur)+" ש' ("+dmy(t.hrs.at).slice(0,5)+") · טיפול ב-"+nf(t.hrs.base+t.hrs.every)+" ש' · כל "+nf(t.hrs.every)+" ש'"; }
       { const nf_=(t.files||[]).filter(x=>x&&!x.del).length; if(nf_) tag("📎 "+nf_); }
       { const ci=(t.check||[]).filter(x=>x && !x.del); if(ci.length) tag("☑ "+ci.filter(x=>x.done).length+"/"+ci.length, ci.every(x=>x.done)?"ok":""); }
-      if(t.start && t.start>today) tag("מתחילה "+dmy(t.start).slice(0,5),"",null,"due");
+      { const st=tkStartOf(t); if(st) tag((st>today?"מתחילה ":"התחלה ")+dmy(st).slice(0,5),"pstart",null,"due"); }
       if(t.due) tag((t.due<today?"באיחור · ":t.due===today?"היום · ":"יעד ")+dmy(t.due).slice(0,5), t.due<today?"late":t.due===today?"today":"future", null, "due");
     } else {
       tag("הושלמה "+(t.doneAt?fmtWhen(t.doneAt).slice(0,10):"")+(t.doneBy?" · "+t.doneBy:""),"ok",null,"due");
@@ -3592,7 +3603,8 @@ $("#tkSave").onclick=()=>{
   const title=$("#tkTitle").value.trim();
   const now=new Date().toISOString(), prio=$("#tkPrio").value||"רגילה";
   const data={title, desc:$("#tkDesc").value.trim(), type:$("#tkType").value||"", prio, urgent:prio==="דחופה",
-    ppl:tkPplSel.slice(), loc:tkLocSel.slice(), eq:one($("#tkEq").value), due:$("#tkDue").value||"", start:$("#tkStart").value||"", depts:tkDeptSel.slice(), rep:readRep(), hrs, upd:now};
+    ppl:tkPplSel.slice(), loc:tkLocSel.slice(), eq:one($("#tkEq").value), due:$("#tkDue").value||"", start:$("#tkStart").value || (()=>{ const o=tkEdit && tasks.find(x=>x.id===tkEdit); return o && o.created ? ymd(new Date(o.created)) : ymd(new Date()); })(),
+    depts:tkDeptSel.slice(), rep:readRep(), hrs, upd:now};
   if(hrs){ const old=tkEdit && tasks.find(x=>x.id===tkEdit), oh=old && old.hrs;   // keep the readings already kept
     hrs.hist = oh && oh.cur===hrs.cur ? (oh.hist||[]) : ((oh && oh.hist)||[]).filter(x=>x.at!==hrs.at).concat({h:hrs.cur,at:hrs.at}).slice(-12);
     if(oh && oh.cur===hrs.cur) hrs.at=oh.at;
@@ -3853,7 +3865,7 @@ function paintCalDept(){
   if(calDept && !ds.includes(calDept)) calDept="";
   const pre=calY+"-"+String(calM+1).padStart(2,"0"), mS=pre+"-01", mE=pre+"-31";
   const inMonth = calMd==="tk"
-    ? t=>(tkOpen(t) && t.due && (t.start&&t.start<=t.due?t.start:t.due)<=mE && t.due>=mS) || (!tkOpen(t) && String(t.doneAt||"").startsWith(pre))
+    ? t=>(tkOpen(t) && t.due && (tkStartOf(t)&&tkStartOf(t)<=t.due?tkStartOf(t):t.due)<=mE && t.due>=mS) || (!tkOpen(t) && String(t.doneAt||"").startsWith(pre))
     : e=>(e.when||"").startsWith(pre);
   const src = calMd==="tk" ? tkVis().filter(inMonth) : events.filter(inMonth), isIn = calMd==="tk" ? tkInDept : evInDept;
   [["", "כל המחלקות", src.length]].concat(ds.map(d=>[d,deptIcon(d)+" "+d,src.filter(x=>isIn(x,d)).length])).forEach(([v,l,n])=>{
@@ -3868,8 +3880,8 @@ function calIndex(){
   if(calMd!=="tk" && on("ev")) events.filter(okE).forEach(e=>{ const d=(e.when||"").slice(0,10); if(d) (ev[d]=ev[d]||[]).push(e); });
   if(calMd!=="ev") tkVis().filter(okT).forEach(t=>{
     if(tkOpen(t) && t.due && on(t.due<today?"late":"tk")){
-      // an open task sits on every day from its start date to its due date (older tasks without a start: the due day only)
-      const s0=t.start && t.start<=t.due ? t.start : t.due; let d=new Date(s0+"T12:00"), n=0;
+      // an open task sits on every day from its start date (the day it was opened, unless set) to its due date
+      const st=tkStartOf(t), s0=st && st<=t.due ? st : t.due; let d=new Date(s0+"T12:00"), n=0;
       while(n<200){ const k=ymd(d); const pos = s0===t.due ? "single" : k===s0 ? "start" : k===t.due ? "end" : "mid";
         (due[k]=due[k]||[]).push({t,pos}); if(k>=t.due) break; d.setDate(d.getDate()+1); n++; } }
     if(!tkOpen(t) && t.doneAt && on("done")){ const d=String(t.doneAt).slice(0,10); (done[d]=done[d]||[]).push(t); }
@@ -3888,7 +3900,7 @@ function renderCal(){
   const pre=calY+"-"+String(calM+1).padStart(2,"0");
   const nEv=events.filter(e=>(e.when||"").startsWith(pre)).length;
   const mS=pre+"-01", mE=pre+"-31";
-  const nTk=tkVis().filter(t=>(tkOpen(t) && t.due && (t.start&&t.start<=t.due?t.start:t.due)<=mE && t.due>=mS) || (!tkOpen(t) && String(t.doneAt||"").startsWith(pre))).length;
+  const nTk=tkVis().filter(t=>(tkOpen(t) && t.due && (tkStartOf(t)&&tkStartOf(t)<=t.due?tkStartOf(t):t.due)<=mE && t.due>=mS) || (!tkOpen(t) && String(t.doneAt||"").startsWith(pre))).length;
   const segN={all:nEv+nTk, ev:nEv, tk:nTk};
   document.querySelectorAll("#calMode button").forEach(b=>{ const base={all:"הכל",ev:"אירועים",tk:"משימות"}[b.dataset.m];
     b.textContent=""; b.append(base+" "); b.appendChild(mk("span","seg-n",nf(segN[b.dataset.m]))); b.title=segN[b.dataset.m]+" ב"+HEB_MONTHS[calM]; });
@@ -3936,7 +3948,7 @@ function renderCalDay(I, today){
   sec(dues.length?"משימות ביום הזה ("+dues.length+")":"", dues.map(({t,pos})=>{
     const r=mk("button","cal-row r-task"); r.type="button"; r.style.borderInlineStartColor="var(--c-"+PRIO_HUE[prioOf(t)]+")";
     const when = pos==="start" ? "▶ מתחילה היום" : pos==="end"||pos==="single" ? (t.due<today?"⚠ היעד עבר":"🏁 יעד") : "בביצוע";
-    const range = t.start && t.start!==t.due ? dmy(t.start).slice(0,5)+"–"+dmy(t.due).slice(0,5) : "";
+    const range = tkStartOf(t) && tkStartOf(t)!==t.due ? dmy(tkStartOf(t)).slice(0,5)+"–"+dmy(t.due).slice(0,5) : "";
     r.append(mk("b",null,t.title||""), mk("span","cal-meta",[when, range, prioOf(t)!=="רגילה"?prioOf(t):"", (t.ppl||[])[0]||"", tkStat(t)!=="פתוחה"?tkStat(t):""].filter(Boolean).join(" · ")));
     r.onclick=()=>goTask(t.id); return r; }));
   sec(reps.length?"משימות מחזוריות — צפויות ביום הזה ("+reps.length+")":"", reps.map(t=>{
@@ -5296,7 +5308,8 @@ $("#remOff").onclick=()=>{ if(!remFor) return; const tid=remFor.id; remSkip(remF
 $("#remClose").onclick=()=>$("#dlgRem").close();
 // the time came: on screen — a message here; app in the background without push — a device notification; otherwise the push brings it
 function remTick(){
-  const now=Date.now(), due=remList().filter(r=>r.at<=now); if(!due.length) return;
+  const now=Date.now(), closed=r=>{ const t=tasks.find(x=>x.id===r.tid); return !!t && !tkOpen(t); };
+  const due=remList().filter(r=>r.at<=now && !closed(r)); if(!due.length && !remList().some(r=>r.at<=now)) return;
   let push=false; try{ push=!!localStorage.getItem("ogg-push-token") && "Notification" in window && Notification.permission==="granted"; }catch(e){}
   if(document.hidden && CLOUD_ON && push) return;                 // the cloud sends it (and clears it)
   due.forEach(r=>{
@@ -5308,9 +5321,9 @@ function remTick(){
   REMS=step(REMS); remSave(step); renderTasks();
 }
 setInterval(remTick,30e3);
-/* the default reminder: every open task of mine (assigned to me, opened by me, or personal) with a due date gets 🔔 at 07:00 on
-   that day ("auto"). It moves with the due date and goes when the task is done or the date is removed. A reminder I set
-   myself is never touched; one I cancel stays cancelled for that date (a new date brings it back). */
+/* the default reminder: every open task of mine (assigned to me or my department, opened by me, or personal — whoever opened it)
+   gets 🔔 every day at 07:00 until it is done ("auto", repeating daily). It goes when the task is done. One I cancel stays
+   cancelled (until the task's due date changes); a reminder I set myself is kept as it is while the task is open. */
 const REM_AT_H=7, K_REMSKIP="ogg-rem-skip";
 function remSkipGet(){ try{ return JSON.parse(localStorage.getItem(K_REMSKIP)||"{}")||{}; }catch(e){ return {}; } }
 function remSkip(t){ const r=remOf(t.id); if(!r || !r.auto) return; const S=remSkipGet(); S[t.id]=t.due||"";
@@ -5319,17 +5332,23 @@ function remSkip(t){ const r=remOf(t.id); if(!r || !r.auto) return; const S=remS
 function remAutoWant(){
   const S=remSkipGet(), now=Date.now(), want={};
   const add=t=>{ if(S[t.id]!==undefined && S[t.id]===(t.due||"")) return;             // cancelled for this date
-    const at = tkOpen(t) && t.due ? new Date(t.due+"T"+String(REM_AT_H).padStart(2,"0")+":00").getTime() : 0;
-    want[t.id] = at>now ? {at, title:(t.priv?"🔒 ":t.no?"#"+t.no+" ":"")+(t.title||"משימה")} : null; };
+    if(!tkOpen(t)){ want[t.id]=null; return; }
+    const d=new Date(); d.setHours(REM_AT_H,0,0,0); if(d.getTime()<=now) d.setDate(d.getDate()+1);       // the next 07:00
+    want[t.id] = {at:d.getTime(), rep:"d", title:(t.priv?"🔒 ":t.no?"#"+t.no+" ":"")+(t.title||"משימה")}; };
   tasks.forEach(t=>{ if(isMine(t) || openedByMe(t)) add(t); });
   try{ privTasks().forEach(add); }catch(e){}
+  // a completed task keeps no reminder at all — also one I set myself or a repeating one (by whoever completed it)
+  remList().forEach(r=>{ const t=tasks.find(x=>x.id===r.tid); if(t && !tkOpen(t)) want[r.tid]={closed:1}; });
   return want;
 }
 function remAutoEdit(want){ return L=>{ let out=L.slice();
   Object.keys(want).forEach(tid=>{ const w=want[tid], i=out.findIndex(r=>r.tid===tid), r=i>=0?out[i]:null;
+    if(w && w.closed){ out=out.filter(x=>x.tid!==tid); return; }
     if(!w){ if(r && r.auto) out.splice(i,1); return; }
-    if(!r) out.push({id:newId(), tid, at:w.at, title:w.title, auto:1});
-    else if(r.auto && (r.at!==w.at || r.title!==w.title)) out[i]=Object.assign({}, r, {at:w.at, title:w.title}); });
+    if(!r) out.push({id:newId(), tid, at:w.at, rep:w.rep, title:w.title, auto:1});
+    // an automatic one that already repeats daily keeps its time (it moves on by itself after it rings); an older one-day one becomes daily
+    else if(r.auto && r.rep!==w.rep) out[i]=Object.assign({}, r, {at:w.at, rep:w.rep, title:w.title});
+    else if(r.auto && r.title!==w.title) out[i]=Object.assign({}, r, {title:w.title}); });
   return out; }; }
 var remAutoT=null;                  // var: renderTasks can run before this part of the file
 function remAutoSoon(){ clearTimeout(remAutoT); remAutoT=setTimeout(()=>{
@@ -5709,7 +5728,7 @@ function tkPickPaint(){
   ["#tkPickWa","#tkPickMail","#tkPickShare","#tkPickCopy"].forEach(s=>$(s).disabled=!n);
   $("#tkPickShare").hidden=!navigator.share;
 }
-{ const rt=renderTasks; renderTasks=function(){ const r=safely("tasks",()=>rt.apply(this,arguments)); safely("pick",tkPickPaint); return r; }; }   // a failure here never stops the caller
+{ const rt=renderTasks; renderTasks=function(){ const r=safely("tasks",()=>rt.apply(this,arguments)); safely("pick",tkPickPaint); widgetsSoon(); return r; }; }   // a failure here never stops the caller
 $("#tkList").addEventListener("click",e=>{ if(!tkPick) return; const c=e.target.closest(".tk[data-id]"); if(!c) return;
   e.preventDefault(); e.stopPropagation(); const id=c.dataset.id; tkPick.has(id) ? tkPick.delete(id) : tkPick.add(id); tkPickPaint(); }, true);
 $("#tkPickBtn").onclick=()=>{ if(!isManager() || isViewer()) return; tkPick = tkPick ? null : new Set(); tkPickPaint(); if(tkPick) toast("סמן את המשימות לשליחה"); };
@@ -5732,4 +5751,179 @@ $("#tkPickMail").onclick=()=>{ const x=tkPickText(); if(!x.n) return; location.h
 $("#tkPickCopy").onclick=async()=>{ const x=tkPickText(); if(!x.n) return;
   try{ await navigator.clipboard.writeText(x.text); toast("הרשימה הועתקה — "+x.n+" משימות"); }catch(e){ toast("לא הצלחתי להעתיק"); } };
 $("#tkPickShare").onclick=async()=>{ const x=tkPickText(); if(!x.n) return; try{ await navigator.share({title:x.subject, text:x.text}); }catch(e){} };
+
+/* ===== files shown inside the app, no download: PDF (pdf.js — Mozilla's reader, kept in vendor/pdfjs and loaded the first
+   time one is opened), Excel .xlsx (each sheet a table, the same small reader as the Planner import) and plain text / CSV.
+   The download stays one tap away. */
+const isSheet=(m,rec)=>/\.(xlsx|xlsm)$/i.test(m.name||"") || /spreadsheetml/.test(String(rec && rec.type || m.type || ""));
+let PDFJS=null;
+function loadPdfJs(){
+  if(PDFJS) return PDFJS;
+  return PDFJS=new Promise((ok,no)=>{ const s=document.createElement("script"); s.src="vendor/pdfjs/pdf.min.js?v="+APP_VER;
+    s.onload=()=>{ const L=window.pdfjsLib; if(!L){ PDFJS=null; no(new Error("pdf.js")); return; } L.GlobalWorkerOptions.workerSrc="vendor/pdfjs/pdf.worker.min.js?v="+APP_VER; ok(L); };
+    s.onerror=()=>{ PDFJS=null; no(new Error("pdf.js")); }; document.head.appendChild(s); });
+}
+const dataBytes=d=>{ const bin=atob(d.slice(d.indexOf(",")+1)), u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i); return u; };
+let docRun=0;
+async function viewDoc(m, rec, url, ty){
+  const d=$("#dlgDoc"), body=$("#docBody"), tabs=$("#docTabs"), run=++docRun;
+  $("#docName").textContent=m.name+" · "+kb(m.size||0); $("#docDl").href=url; $("#docDl").download=m.name;
+  body.textContent=""; tabs.textContent=""; $("#docZoom").hidden=true; body.appendChild(mk("p","doc-wait","טוען…"));
+  if(!d.open) d.showModal();
+  d.addEventListener("close",()=>{ docRun++; body.textContent=""; setTimeout(()=>URL.revokeObjectURL(url),500); },{once:true});
+  const fail=why=>{ if(run!==docRun) return; body.textContent=""; body.appendChild(mk("p","doc-wait",why+" — אפשר להוריד את הקובץ ולפתוח אותו במכשיר."));
+    reportErr("viewer", new Error(why)); };
+  try{
+    if(ty==="application/pdf"){
+      const L=await loadPdfJs(), pdf=await L.getDocument({data:dataBytes(rec.data), cMapUrl:"vendor/pdfjs/cmaps/", cMapPacked:true, standardFontDataUrl:"vendor/pdfjs/standard_fonts/", disableFontFace:true})   /* the reader draws the letters itself: Hebrew fonts come out right */.promise; if(run!==docRun) return;
+      body.classList.remove("xls"); $("#docZoom").hidden=false;
+      let zoom=1;                                                    // ＋ / −: the pages drawn again, bigger or smaller
+      const draw=async()=>{ const me=++docRun; body.textContent="";
+        const w=Math.min(body.clientWidth-16, 1100)*zoom, dpr=Math.min(2, window.devicePixelRatio||1);
+        for(let i=1;i<=pdf.numPages;i++){ if(me!==docRun) return;
+          const pg=await pdf.getPage(i), v0=pg.getViewport({scale:1}), sc=w/v0.width, v=pg.getViewport({scale:sc*dpr});
+          const c=document.createElement("canvas"); c.width=Math.floor(v.width); c.height=Math.floor(v.height); c.className="doc-page";
+          c.style.width=Math.floor(v.width/dpr)+"px"; c.setAttribute("aria-label","עמוד "+i+" מתוך "+pdf.numPages); body.appendChild(c);
+          await pg.render({canvasContext:c.getContext("2d"), viewport:v}).promise; } };
+      $("#docZin").onclick=()=>{ if(zoom<4){ zoom=Math.min(4,zoom*1.4); draw(); } };
+      $("#docZout").onclick=()=>{ if(zoom>0.5){ zoom=Math.max(0.5,zoom/1.4); draw(); } };
+      await draw();
+    } else if(ty==="text/plain" && !isSheet(m,rec)){
+      body.textContent=""; body.classList.remove("xls"); const pre=mk("pre","doc-text"); pre.textContent=new TextDecoder().decode(dataBytes(rec.data)); body.appendChild(pre);
+    } else {
+      const sheets=(await xlsxRead(dataBytes(rec.data).buffer)).filter(sh=>sh.rows.some(r=>r && r.some(c=>c!==undefined && c!=="")));
+      if(run!==docRun) return; if(!sheets.length){ fail("הגיליון ריק"); return; }
+      body.classList.add("xls");
+      const showSheet=k=>{ tabs.querySelectorAll("button").forEach((b,i)=>b.setAttribute("aria-selected",String(i===k)));
+        const rows=sheets[k].rows.filter(Boolean), cols=Math.min(60, Math.max(...rows.map(r=>r.length))), MAXR=3000;
+        const tb=document.createElement("table"); tb.className="doc-table";
+        const hr=tb.insertRow(); hr.appendChild(mk("th")); for(let j=0;j<cols;j++){ let n=j, l=""; do{ l=String.fromCharCode(65+n%26)+l; n=Math.floor(n/26)-1; }while(n>=0); hr.appendChild(mk("th",null,l)); }
+        rows.slice(0,MAXR).forEach((r,i)=>{ const tr=tb.insertRow(); tr.appendChild(mk("th",null,String(i+1)));
+          for(let j=0;j<cols;j++){ const v=r[j], td=tr.insertCell(); if(v!==undefined && v!==""){ td.textContent=typeof v==="number" ? String(Math.round(v*1e6)/1e6) : String(v); if(typeof v==="number") td.className="n"; } } });
+        body.textContent=""; body.appendChild(tb); if(rows.length>MAXR) body.appendChild(mk("p","doc-wait","מוצגות "+MAXR+" השורות הראשונות — לשאר, הורד את הקובץ")); };
+      if(sheets.length>1) sheets.forEach((sh,i)=>{ const b=mk("button",null,sh.name); b.type="button"; b.setAttribute("role","tab"); b.onclick=()=>showSheet(i); tabs.appendChild(b); });
+      showSheet(0);
+    }
+  }catch(e){ fail(ty==="application/pdf" ? "לא הצלחתי להציג את ה-PDF" : "לא הצלחתי להציג את הקובץ"); }
+}
+$("#docClose").onclick=()=>$("#dlgDoc").close();
+
+/* ===== the Android app (APK): home-screen widgets, links from them and from notifications, the phone's notification channels.
+   The widgets get a small summary written here (Capacitor plugin "Widgets", android-app/…/WidgetsPlugin.java) whenever the
+   lists change; a tap on a widget opens "ogglog://open?…" and nativeOpen() shows that screen. Nothing of this runs in a browser. */
+var widgetsT=null;
+function widgetsSoon(){ if(!NATIVE) return; clearTimeout(widgetsT); widgetsT=setTimeout(()=>safely("widgets",widgetsPush),1500); }
+function widgetsPush(){
+  const W=window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Widgets; if(!W) return;
+  const today=ymd(new Date()), mine=tasks.filter(t=>!t.priv && tkOpen(t) && isMine(t));
+  const due=mine.filter(t=>t.due && t.due<=today).sort((a,b)=>String(a.due).localeCompare(String(b.due)));
+  const item=t=>({id:t.id, no:t.no||0, t:String(t.title||"").slice(0,60), d:t.due ? (t.due<today?"באיחור":"היום") : ""});
+  const G=unitsParse(lists._units), groups=G.map(g=>{ const I=g.units.map(u=>unitInfo(u));
+    return {g:g.g.split(/\s+/).pop(), name:g.g, ok:I.filter(x=>x.st!=="down" && x.st!=="stop").length, total:I.length, down:I.filter(x=>x.st==="down").length,
+      issue:I.filter(x=>x.st==="issue").length, stop:I.filter(x=>x.st==="stop").length, man:I.filter(x=>x.mode==="man" && x.st!=="down" && x.st!=="stop").length,
+      downList:I.filter(x=>x.st==="down").map(x=>x.id).slice(0,8)}; });
+  const ev=events.filter(isOpen).sort((a,b)=>String(b.when||"").localeCompare(String(a.when||"")));
+  // the tasks widget's list: all my open tasks, late first, then by due date (the widget filters them itself)
+  const kind=t=>!t.due ? "none" : t.due<today ? "late" : t.due===today ? "today" : "soon";
+  const rank={late:0,today:1,soon:2,none:3}, hasRem=t=>typeof remOf==="function" && !!remOf(t.id);
+  const list=mine.slice().sort((a,b)=>rank[kind(a)]-rank[kind(b)] || String(a.due||"9").localeCompare(String(b.due||"9")) || (b.no||0)-(a.no||0)).slice(0,60)
+    .map(t=>({id:t.id, no:t.no||0, t:String(t.title||"").slice(0,70), k:kind(t), d:t.due?dmy(t.due).slice(0,5):"", p:prioOf(t), s:tkStat(t),
+      w:(t.ppl||[])[0]||((t.depts||[])[0]||""), r:hasRem(t)}))
+    // and my latest completed tasks (the widget's "הושלמו" chip): newest first, with when and by whom
+    .concat(tasks.filter(t=>!t.priv && !tkOpen(t) && isMine(t)).sort((a,b)=>String(b.doneAt||"").localeCompare(String(a.doneAt||""))).slice(0,30)
+      .map(t=>({id:t.id, no:t.no||0, t:String(t.title||"").slice(0,70), k:"done", x:true, d:t.doneAt?dmy(String(t.doneAt).slice(0,10)).slice(0,5):"",
+        p:prioOf(t), s:"הושלמה", w:t.doneBy||(t.ppl||[])[0]||"", r:false})));
+  // the calendar widget: my tasks that have a due date, from two months back to half a year ahead (open and completed), by due date
+  const from=ymd(new Date(Date.now()-62*864e5)), to=ymd(new Date(Date.now()+190*864e5));
+  const cal=tasks.filter(t=>!t.priv && isMine(t) && t.due && t.due>=from && t.due<=to).sort((a,b)=>String(a.due).localeCompare(String(b.due))).slice(0,400)
+    .map(t=>tkOpen(t)
+      ? {id:t.id, no:t.no||0, t:String(t.title||"").slice(0,70), dd:t.due, k:kind(t), d:dmy(t.due).slice(0,5), p:prioOf(t), s:tkStat(t), w:(t.ppl||[])[0]||((t.depts||[])[0]||""), r:hasRem(t)}
+      : {id:t.id, no:t.no||0, t:String(t.title||"").slice(0,70), dd:t.due, k:"done", x:true, d:t.doneAt?dmy(String(t.doneAt).slice(0,10)).slice(0,5):"", p:prioOf(t), s:"הושלמה", w:t.doneBy||(t.ppl||[])[0]||"", r:false});
+  // and the log's events by their date, in the same window (the calendar's 📋 chip)
+  const calEv=events.filter(e=>{ const d=String(e.when||"").slice(0,10); return d>=from && d<=to; }).sort((a,b)=>String(a.when||"").localeCompare(String(b.when||""))).slice(-400)
+    .map(e=>({id:e.id, no:e.no||0, t:String(e.title||e.desc||"").slice(0,70), dd:String(e.when).slice(0,10), w:fmtWhen(e.when||""), l:(e.loc||[]).slice(0,2).join(", "),
+      st:(e.stat||["פתוח"])[0]||"פתוח", o:isOpen(e), f:(e.type||[]).some(x=>/תקלה/.test(String(x)))}));
+  const data={ me:myName()||"", mineOpen:mine.length, cal, calEv, today:{n:due.length, items:due.slice(0,4).map(item)}, tasks:list,
+    units:{title:G.length ? unitsTitle() : "", groups},
+    events:{open:ev.length, items:ev.slice(0,3).map(e=>({id:e.id, no:e.no||0, t:String(e.title||e.desc||"").slice(0,60), w:fmtWhen(e.when||"")})),
+      // the events widget's list: the latest events (open and closed — it filters them itself)
+      list:events.slice().sort((a,b)=>String(b.when||"").localeCompare(String(a.when||""))).slice(0,60).map(e=>({id:e.id, no:e.no||0,
+        t:String(e.title||e.desc||"").slice(0,70), w:fmtWhen(e.when||""), l:(e.loc||[]).slice(0,2).join(", "), ty:(e.type||[])[0]||"",
+        st:(e.stat||["פתוח"])[0]||"פתוח", o:isOpen(e), f:(e.type||[]).some(x=>/תקלה/.test(String(x))), td:String(e.when||"").slice(0,10)===today}))},
+    at:new Date().toTimeString().slice(0,5) };
+  W.update({json:JSON.stringify(data)}).catch(()=>{});
+}
+// "+" from a widget: a new task or a new event
+function nativeChooser(){ const d=$("#dlgNew"); if(!d) return; if(!d.open) d.showModal(); }
+function nativeNew(kind){
+  document.querySelectorAll("dialog[open]").forEach(x=>x.close());
+  if(kind==="task"){ goTasks({}); openTaskForm(null); }
+  else if(kind==="event"){ resetForm(); show("New"); window.scrollTo({top:0}); }
+  else nativeChooser();
+}
+function nativeOpen(url){
+  let u; try{ u=new URL(url); }catch(e){ return; } const q=u.searchParams;
+  const sp=$("#splash"); if(sp && !sp.hidden && window.splashEnter && !$("#spEnter").hidden) window.splashEnter();   // past the opening screen
+  if(q.get("task")) return showTaskSoon(q.get("task"));
+  // from the tasks widget: ✓ completes (the usual completion window), 🔔 sets a reminder
+  // when the widget starts the app, the tasks are still coming from the cloud: wait for the task (up to 20 seconds), then open the window
+  const whenTask=(id,fn)=>{ let n=0; const go=()=>{ const t=tasks.find(x=>x.id===id); if(t) setTimeout(()=>fn(t),500); else if(++n<40) setTimeout(go,500); else toast("המשימה לא נמצאה"); }; go(); };
+  if(q.get("done")){ const id=q.get("done"); showTaskSoon(id); whenTask(id,t=>{ if(tkOpen(t)) openTaskDone(id); else toast("המשימה כבר סגורה"); }); return; }
+  if(q.get("bell")){ const id=q.get("bell"); showTaskSoon(id); whenTask(id,t=>remOpen(t)); return; }
+  // ⟳ on a widget: the app opens, waits for the cloud (up to 12 seconds), sends the widgets fresh data and goes back to the home screen
+  if(q.get("refresh")){ toast("⟳ מרענן את הווידג'טים…"); let n=0;
+    const go=()=>{ if(!(window.CLOUD_READY && window.TASKS_READY) && ++n<24) return setTimeout(go,500);
+      safely("widgets",widgetsPush); setTimeout(()=>{ const A=window.Capacitor.Plugins.App; if(A && A.minimizeApp) A.minimizeApp().catch(()=>{}); },1200); };
+    setTimeout(go,800); return; }
+  if(q.get("new")) return nativeNew(q.get("new"));
+  if(q.get("units")){ document.querySelectorAll("dialog[open]").forEach(x=>x.close()); $("#tabDash").click(); setTimeout(()=>{ const b=$("#dUnits .un-open"); if(b) b.click(); },300); return; }
+  if(q.get("search")==="tasks"){ document.querySelectorAll("dialog[open]").forEach(x=>x.close()); $("#tabTasks").click();
+    setTimeout(()=>{ const b=$("#tkSrch"); if(b && b.getAttribute("aria-expanded")!=="true") b.click(); const i=$("#tq"); if(i){ i.scrollIntoView({block:"center"}); i.focus(); } },300); return; }
+  if(q.get("search")==="events"){ document.querySelectorAll("dialog[open]").forEach(x=>x.close()); show("List"); setTimeout(()=>{ const i=$("#q"); if(i){ i.scrollIntoView({block:"center"}); i.focus(); } },250); return; }
+  if(q.get("event")){ const id=q.get("event"); show("List"); setTimeout(()=>{ const a=document.querySelector('#viewList .ev[data-id="'+id+'"]');
+      if(a){ a.classList.add("flash"); setTimeout(()=>a.classList.remove("flash"),2200); a.scrollIntoView({block:"center"}); } },300); return; }
+  const v=q.get("view"); if(v==="Tasks"){ if(q.get("mine") && typeof showMyTasks==="function") showMyTasks(); else $("#tabTasks").click(); }
+  else if(v==="List") $("#tabList").click(); else if(v==="Dash") $("#tabDash").click();
+}
+if($("#dlgNew")){ $("#nwTask").onclick=()=>nativeNew("task"); $("#nwEvent").onclick=()=>nativeNew("event"); $("#nwClose").onclick=()=>$("#dlgNew").close(); }
+if(NATIVE){
+  document.documentElement.classList.add("native");
+  const P=window.Capacitor.Plugins, App=P.App, PN=P.PushNotifications;
+  if(App){ App.addListener("appUrlOpen",e=>setTimeout(()=>nativeOpen(e.url),400));
+    App.getLaunchUrl().then(r=>{ if(r && r.url) setTimeout(()=>nativeOpen(r.url),900); }).catch(()=>{});
+    App.addListener("resume",()=>widgetsSoon()); }
+  if(PN){
+    // the phone's notification kinds — each person can change the sound of each in the phone's settings
+    [["urgent","דחוף ותקלות",5],["tasks","משימות",4],["reminders","תזכורות",4],["events","אירועים ביומן",3],["updates","עדכונים",2]]
+      .forEach(([id,name,importance])=>PN.createChannel({id,name,importance,visibility:1,vibration:importance>=4,lights:importance>=4}).catch(()=>{}));
+    PN.addListener("pushNotificationActionPerformed",a=>{ const d=(a && a.notification && a.notification.data)||{};
+      setTimeout(()=>{ if(d.tid) showTaskSoon(String(d.tid)); else if(d.open) nativeOpen(d.open); else if(String(d.tag||"").startsWith("ogg-new")) show("List"); },600); });
+  }
+  widgetsSoon();
+  // a newer APK (app/version.json on the site, written with each new Android build): offered on every launch until it is installed,
+  // and shown in Settings → Version with the installed app version and its own button (a toast is easy to miss)
+  const W=P.Widgets;
+  async function apkCheck(manual){ try{
+    const info=await App.getInfo(), have=+info.build||0, line=$("#apkLine"), btn=$("#apkUpd");
+    if(line){ line.hidden=false; line.textContent="אפליקציית אנדרואיד: \u2066"+(info.version||"?")+"\u2069 (מס' "+have+")"; }
+    const r=await fetch("app/version.json?t="+Date.now(),{cache:"no-store"}); if(!r.ok){ if(manual) toast("לא הצלחתי לבדוק עדכון לאפליקציה"); return; }
+    const v=await r.json(), newer=!!(v && +v.code>have && /^https:\/\//.test(v.url||""));
+    if(btn){ btn.hidden=!newer; btn.textContent="📲 להתקנת \u2066"+(v.name||v.code)+"\u2069"; btn.onclick=()=>W.openExternal({url:v.url}); }
+    if(line && !newer) line.textContent+=" · מעודכנת ✓";
+    // a bar fixed at the top that stays until installed or closed (a toast is replaced by the next one and hidden by the opening screen)
+    let bar=$("#apkBar"); if(bar) bar.remove();
+    if(newer && (manual || sessionStorage.getItem("ogg-apk-x")!==String(v.code))){
+      bar=document.createElement("div"); bar.id="apkBar"; bar.className="apk-bar"; bar.setAttribute("role","alert");
+      const tx=document.createElement("span"); tx.textContent="📲 גרסה חדשה של האפליקציה (\u2066"+(v.name||v.code)+"\u2069)";
+      const go=document.createElement("button"); go.type="button"; go.className="btn primary"; go.textContent="להתקנה";
+      go.onclick=()=>W.openExternal({url:v.url});
+      const x=document.createElement("button"); x.type="button"; x.className="apk-x"; x.textContent="✕"; x.setAttribute("aria-label","סגור");
+      x.onclick=()=>{ try{ sessionStorage.setItem("ogg-apk-x",String(v.code)); }catch(e){} bar.remove(); };
+      bar.append(tx,go,x); document.body.appendChild(bar);
+      const ub=$("#updBar"); if(ub) ub.hidden=true;   // one notice at a time: the site's own update bar waits until the app is updated
+    }
+  }catch(e){ if(manual) toast("לא הצלחתי לבדוק עדכון לאפליקציה"); } }
+  if(App && W){ setTimeout(()=>apkCheck(false),5000); App.addListener("resume",()=>apkCheck(false)); }
+  { const rb=$("#reloadApp"); if(rb && App && W) rb.addEventListener("click",()=>apkCheck(true)); }
+}
 
