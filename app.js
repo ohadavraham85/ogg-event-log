@@ -2340,7 +2340,7 @@ $("#wipeAll").onclick=async()=>{
 };
 
 /* ================= version ================= */
-const APP_VER="3.97", APP_DATE="16/12/2026";
+const APP_VER="3.98", APP_DATE="16/12/2026";
 // the beta: under the chip, the version everyone has (the site's own version.txt) and the one running here
 if(BETA){ const l=$("#verMain"), paint=v=>{ l.hidden=false; l.textContent="לכולם "+(v||"?")+" · אצלי "+APP_VER;
     l.classList.toggle("diff", !!v && v!==APP_VER); l.title = !v ? "לא הצלחתי לבדוק מה יש לכולם" : v===APP_VER ? "לכולם יש את אותה גרסה" : "בבטא יש גרסה שעוד לא פורסמה לכולם"; };
@@ -2543,6 +2543,8 @@ function saveTasks(){
 }
 const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const tkOpen=t=>t.status!=="הושלמה";
+// a task's start date: the one set for it, else the day it was opened
+const tkStartOf=t=>t.start || (t.created ? ymd(new Date(t.created)) : "");
 const tkStat=t=>t.status==="בטיפול" ? "בטיפול" : t.status==="בהמתנה" || t.status==="HOLD" ? "בהמתנה" : "פתוחה";   // an open task: פתוחה / בטיפול / בהמתנה (v2.53 wrote "HOLD")
 /* order of the open tasks: newest first (default), by due date, or by priority — picked above the list, kept on the device */
 let tkSort="new"; try{ tkSort=localStorage.getItem("ogg-tk-sort")||"new"; }catch(e){}
@@ -3199,7 +3201,7 @@ function exportTasksCsv(rows){
   const esc=csvEsc;
   const body=rows.map(t=>{ const ck=(t.check||[]).filter(x=>x&&!x.del);
     return [t.no||"", (t.files||[]).filter(x=>x&&!x.del).map(x=>x.name).join("; "), t.title||"", t.status||"", prioOf(t), t.type||"", (t.ppl||[])[0]||"", (t.ppl||[]).slice(1).join("; "), (t.depts||[]).join("; "),
-      (t.loc||[]).join("; "), (t.eq||[]).join("; "), dmy(t.start||""), dmy(t.due||""), t.rep?repLabel(t.rep):"",
+      (t.loc||[]).join("; "), (t.eq||[]).join("; "), dmy(tkStartOf(t)), dmy(t.due||""), t.rep?repLabel(t.rep):"",
       ck.length ? ck.filter(x=>x.done).length+"/"+ck.length+" — "+ck.map(x=>(x.done?"✓ ":"○ ")+x.text).join("; ") : "",
       t.desc||"", (t.log||[]).slice().sort((x,y)=>String(x.at).localeCompare(String(y.at))).map(l=>fmtWhen(l.at)+" "+(l.by?l.by+": ":"")+l.text).join("\n"),
       t.created?fmtWhen(t.created):"", t.doneAt?fmtWhen(t.doneAt):"", t.doneBy||"", t.act||""].map(esc).join(","); });
@@ -3292,7 +3294,7 @@ function renderTasks(){ normAll();
         const el=SL.extra.lastChild; el.title="מונה: "+nf(t.hrs.cur)+" ש' ("+dmy(t.hrs.at).slice(0,5)+") · טיפול ב-"+nf(t.hrs.base+t.hrs.every)+" ש' · כל "+nf(t.hrs.every)+" ש'"; }
       { const nf_=(t.files||[]).filter(x=>x&&!x.del).length; if(nf_) tag("📎 "+nf_); }
       { const ci=(t.check||[]).filter(x=>x && !x.del); if(ci.length) tag("☑ "+ci.filter(x=>x.done).length+"/"+ci.length, ci.every(x=>x.done)?"ok":""); }
-      if(t.start && t.start>today) tag("מתחילה "+dmy(t.start).slice(0,5),"",null,"due");
+      { const st=tkStartOf(t); if(st) tag((st>today?"מתחילה ":"התחלה ")+dmy(st).slice(0,5),"pstart",null,"due"); }
       if(t.due) tag((t.due<today?"באיחור · ":t.due===today?"היום · ":"יעד ")+dmy(t.due).slice(0,5), t.due<today?"late":t.due===today?"today":"future", null, "due");
     } else {
       tag("הושלמה "+(t.doneAt?fmtWhen(t.doneAt).slice(0,10):"")+(t.doneBy?" · "+t.doneBy:""),"ok",null,"due");
@@ -3598,7 +3600,8 @@ $("#tkSave").onclick=()=>{
   const title=$("#tkTitle").value.trim();
   const now=new Date().toISOString(), prio=$("#tkPrio").value||"רגילה";
   const data={title, desc:$("#tkDesc").value.trim(), type:$("#tkType").value||"", prio, urgent:prio==="דחופה",
-    ppl:tkPplSel.slice(), loc:tkLocSel.slice(), eq:one($("#tkEq").value), due:$("#tkDue").value||"", start:$("#tkStart").value||"", depts:tkDeptSel.slice(), rep:readRep(), hrs, upd:now};
+    ppl:tkPplSel.slice(), loc:tkLocSel.slice(), eq:one($("#tkEq").value), due:$("#tkDue").value||"", start:$("#tkStart").value || (()=>{ const o=tkEdit && tasks.find(x=>x.id===tkEdit); return o && o.created ? ymd(new Date(o.created)) : ymd(new Date()); })(),
+    depts:tkDeptSel.slice(), rep:readRep(), hrs, upd:now};
   if(hrs){ const old=tkEdit && tasks.find(x=>x.id===tkEdit), oh=old && old.hrs;   // keep the readings already kept
     hrs.hist = oh && oh.cur===hrs.cur ? (oh.hist||[]) : ((oh && oh.hist)||[]).filter(x=>x.at!==hrs.at).concat({h:hrs.cur,at:hrs.at}).slice(-12);
     if(oh && oh.cur===hrs.cur) hrs.at=oh.at;
@@ -3859,7 +3862,7 @@ function paintCalDept(){
   if(calDept && !ds.includes(calDept)) calDept="";
   const pre=calY+"-"+String(calM+1).padStart(2,"0"), mS=pre+"-01", mE=pre+"-31";
   const inMonth = calMd==="tk"
-    ? t=>(tkOpen(t) && t.due && (t.start&&t.start<=t.due?t.start:t.due)<=mE && t.due>=mS) || (!tkOpen(t) && String(t.doneAt||"").startsWith(pre))
+    ? t=>(tkOpen(t) && t.due && (tkStartOf(t)&&tkStartOf(t)<=t.due?tkStartOf(t):t.due)<=mE && t.due>=mS) || (!tkOpen(t) && String(t.doneAt||"").startsWith(pre))
     : e=>(e.when||"").startsWith(pre);
   const src = calMd==="tk" ? tkVis().filter(inMonth) : events.filter(inMonth), isIn = calMd==="tk" ? tkInDept : evInDept;
   [["", "כל המחלקות", src.length]].concat(ds.map(d=>[d,deptIcon(d)+" "+d,src.filter(x=>isIn(x,d)).length])).forEach(([v,l,n])=>{
@@ -3874,8 +3877,8 @@ function calIndex(){
   if(calMd!=="tk" && on("ev")) events.filter(okE).forEach(e=>{ const d=(e.when||"").slice(0,10); if(d) (ev[d]=ev[d]||[]).push(e); });
   if(calMd!=="ev") tkVis().filter(okT).forEach(t=>{
     if(tkOpen(t) && t.due && on(t.due<today?"late":"tk")){
-      // an open task sits on every day from its start date to its due date (older tasks without a start: the due day only)
-      const s0=t.start && t.start<=t.due ? t.start : t.due; let d=new Date(s0+"T12:00"), n=0;
+      // an open task sits on every day from its start date (the day it was opened, unless set) to its due date
+      const st=tkStartOf(t), s0=st && st<=t.due ? st : t.due; let d=new Date(s0+"T12:00"), n=0;
       while(n<200){ const k=ymd(d); const pos = s0===t.due ? "single" : k===s0 ? "start" : k===t.due ? "end" : "mid";
         (due[k]=due[k]||[]).push({t,pos}); if(k>=t.due) break; d.setDate(d.getDate()+1); n++; } }
     if(!tkOpen(t) && t.doneAt && on("done")){ const d=String(t.doneAt).slice(0,10); (done[d]=done[d]||[]).push(t); }
@@ -3894,7 +3897,7 @@ function renderCal(){
   const pre=calY+"-"+String(calM+1).padStart(2,"0");
   const nEv=events.filter(e=>(e.when||"").startsWith(pre)).length;
   const mS=pre+"-01", mE=pre+"-31";
-  const nTk=tkVis().filter(t=>(tkOpen(t) && t.due && (t.start&&t.start<=t.due?t.start:t.due)<=mE && t.due>=mS) || (!tkOpen(t) && String(t.doneAt||"").startsWith(pre))).length;
+  const nTk=tkVis().filter(t=>(tkOpen(t) && t.due && (tkStartOf(t)&&tkStartOf(t)<=t.due?tkStartOf(t):t.due)<=mE && t.due>=mS) || (!tkOpen(t) && String(t.doneAt||"").startsWith(pre))).length;
   const segN={all:nEv+nTk, ev:nEv, tk:nTk};
   document.querySelectorAll("#calMode button").forEach(b=>{ const base={all:"הכל",ev:"אירועים",tk:"משימות"}[b.dataset.m];
     b.textContent=""; b.append(base+" "); b.appendChild(mk("span","seg-n",nf(segN[b.dataset.m]))); b.title=segN[b.dataset.m]+" ב"+HEB_MONTHS[calM]; });
@@ -3942,7 +3945,7 @@ function renderCalDay(I, today){
   sec(dues.length?"משימות ביום הזה ("+dues.length+")":"", dues.map(({t,pos})=>{
     const r=mk("button","cal-row r-task"); r.type="button"; r.style.borderInlineStartColor="var(--c-"+PRIO_HUE[prioOf(t)]+")";
     const when = pos==="start" ? "▶ מתחילה היום" : pos==="end"||pos==="single" ? (t.due<today?"⚠ היעד עבר":"🏁 יעד") : "בביצוע";
-    const range = t.start && t.start!==t.due ? dmy(t.start).slice(0,5)+"–"+dmy(t.due).slice(0,5) : "";
+    const range = tkStartOf(t) && tkStartOf(t)!==t.due ? dmy(tkStartOf(t)).slice(0,5)+"–"+dmy(t.due).slice(0,5) : "";
     r.append(mk("b",null,t.title||""), mk("span","cal-meta",[when, range, prioOf(t)!=="רגילה"?prioOf(t):"", (t.ppl||[])[0]||"", tkStat(t)!=="פתוחה"?tkStat(t):""].filter(Boolean).join(" · ")));
     r.onclick=()=>goTask(t.id); return r; }));
   sec(reps.length?"משימות מחזוריות — צפויות ביום הזה ("+reps.length+")":"", reps.map(t=>{
