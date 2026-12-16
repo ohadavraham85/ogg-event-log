@@ -859,10 +859,13 @@ function syncTaskFromEvent(e){
   } else return null;
   saveTasks(); return {t, prev};
 }
-// tasks whose event was reopened before this was linked (or on another device): back to the open tasks
+// tasks whose event was reopened after they were completed: back to the open tasks. Only when the event's last change is newer than
+// the task's — an event that looks open only because this device's copy is older (the task's completion arrived before its event's,
+// or the phone was off for a while) must not reopen it: that reopened completed tasks for the whole team.
 function reconcileTaskEvents(){
   if(typeof isViewer==="function" && isViewer()) return;
-  tasks.forEach(t=>{ if(tkOpen(t) || !t.eventId || t._del) return; const e=events.find(x=>x.id===t.eventId); if(e && isOpen(e)) syncTaskFromEvent(e); });
+  tasks.forEach(t=>{ if(tkOpen(t) || !t.eventId || t._del) return; const e=events.find(x=>x.id===t.eventId);
+    if(e && isOpen(e) && String(e.ts||"") > String(t.upd||"")) syncTaskFromEvent(e); });
 }
 function reopenTask(t){
   const prev={status:t.status, doneAt:t.doneAt, doneBy:t.doneBy, log:(t.log||[]).slice()};
@@ -2340,7 +2343,7 @@ $("#wipeAll").onclick=async()=>{
 };
 
 /* ================= version ================= */
-const APP_VER="3.98", APP_DATE="16/12/2026";
+const APP_VER="3.99", APP_DATE="16/12/2026";
 // the beta: under the chip, the version everyone has (the site's own version.txt) and the one running here
 if(BETA){ const l=$("#verMain"), paint=v=>{ l.hidden=false; l.textContent="לכולם "+(v||"?")+" · אצלי "+APP_VER;
     l.classList.toggle("diff", !!v && v!==APP_VER); l.title = !v ? "לא הצלחתי לבדוק מה יש לכולם" : v===APP_VER ? "לכולם יש את אותה גרסה" : "בבטא יש גרסה שעוד לא פורסמה לכולם"; };
