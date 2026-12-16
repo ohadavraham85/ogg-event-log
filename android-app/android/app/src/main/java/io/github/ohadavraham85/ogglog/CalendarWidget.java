@@ -80,9 +80,22 @@ public class CalendarWidget extends AppWidgetProvider {
             JSONObject t = a.optJSONObject(i); if (t == null) continue;
             String k = t.optString("dd"); if (k.length() < 10) continue;
             if (ev) try { t.put("ev", true); } catch (Exception ignored) {}
-            List<JSONObject> l = m.get(k.substring(0, 10)); if (l == null) { l = new ArrayList<>(); m.put(k.substring(0, 10), l); }
-            l.add(t);
+            String end = k.substring(0, 10), ds = t.optString("ds");
+            // an open task sits on every day from its start (the day it was opened, unless set) to its due date — as in the app's calendar;
+            // a completed task and an event: their own day
+            if (!ev && !t.optBoolean("x") && ds.length() >= 10 && ds.substring(0, 10).compareTo(end) < 0) {
+                Calendar c = parse(ds.substring(0, 10)), lim = today(); lim.add(Calendar.DAY_OF_MONTH, -70);
+                if (c.before(lim)) c = lim;
+                for (int n = 0; n < 400; n++, c.add(Calendar.DAY_OF_MONTH, 1)) {
+                    String d = key(c); put(m, d, t); if (d.compareTo(end) >= 0) break;
+                }
+            } else put(m, end, t);
         }
+    }
+
+    private static void put(Map<String, List<JSONObject>> m, String d, JSONObject t) {
+        List<JSONObject> l = m.get(d); if (l == null) { l = new ArrayList<>(); m.put(d, l); }
+        l.add(t);
     }
 
     /** an item's strip in a month cell: its colours (background, text) */
@@ -150,7 +163,6 @@ public class CalendarWidget extends AppWidgetProvider {
                 v.setOnClickPendingIntent(shows[i][0], op(ctx, i == 0 ? "tasks" : "events", null, 720 + i));
             }
             v.setTextViewText(R.id.title, st && se ? "לוח שנה" : st ? "לוח משימות" : "לוח אירועים");
-            v.setOnClickPendingIntent(R.id.refresh, WidgetData.refresh(ctx, 74));
             v.setOnClickPendingIntent(R.id.prev, op(ctx, "prev", null, 701));
             v.setOnClickPendingIntent(R.id.next, op(ctx, "next", null, 702));
             v.setOnClickPendingIntent(R.id.today, op(ctx, "today", null, 703));

@@ -51,7 +51,6 @@ public class UnitsWidget extends AppWidgetProvider {
                 v.setTextColor(ROWS[i][4], dl != null && dl.length() > 0 ? 0xFFB71C1C : 0xFF3A5A66);
             }
             v.setOnClickPendingIntent(R.id.root, WidgetData.open(ctx, "units=1", 20));
-            v.setOnClickPendingIntent(R.id.refresh, WidgetData.refresh(ctx, 21));
             m.updateAppWidget(id, v);
         }
     }

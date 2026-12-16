@@ -28,7 +28,7 @@ import java.util.Scanner;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
-/** Keeps the widgets fresh without opening the app: every 15 minutes (the shortest Android allows), and when ⟳ is tapped,
+/** Keeps the widgets fresh without opening the app: every 15 minutes (the shortest Android allows),
  *  the site is loaded in a hidden WebView (same sign-in and storage as the app). It waits for the cloud, sends the widgets their
  *  data through "OggWidgets" (the page's stand-in for the app's Widgets plugin) and is closed — at most a minute. */
 public class WidgetRefresh extends Worker {
@@ -42,7 +42,7 @@ public class WidgetRefresh extends Worker {
         WorkManager.getInstance(ctx).enqueueUniquePeriodicWork("ogg-widgets", ExistingPeriodicWorkPolicy.KEEP, r);
     }
 
-    /** ⟳: refresh now */
+    /** refresh now (after the app is updated) */
     static void now(Context ctx) {
         OneTimeWorkRequest r = new OneTimeWorkRequest.Builder(WidgetRefresh.class).setConstraints(online()).build();
         WorkManager.getInstance(ctx).enqueueUniqueWork("ogg-widgets-now", ExistingWorkPolicy.REPLACE, r);

@@ -2345,7 +2345,7 @@ $("#wipeAll").onclick=async()=>{
 };
 
 /* ================= version ================= */
-const APP_VER="4.00", APP_DATE="16/12/2026";
+const APP_VER="4.01", APP_DATE="16/12/2026";
 // the beta: under the chip, the version everyone has (the site's own version.txt) and the one running here
 if(BETA){ const l=$("#verMain"), paint=v=>{ l.hidden=false; l.textContent="לכולם "+(v||"?")+" · אצלי "+APP_VER;
     l.classList.toggle("diff", !!v && v!==APP_VER); l.title = !v ? "לא הצלחתי לבדוק מה יש לכולם" : v===APP_VER ? "לכולם יש את אותה גרסה" : "בבטא יש גרסה שעוד לא פורסמה לכולם"; };
@@ -5840,7 +5840,7 @@ function widgetsPush(){
   const from=ymd(new Date(Date.now()-62*864e5)), to=ymd(new Date(Date.now()+190*864e5));
   const cal=tasks.filter(t=>!t.priv && isMine(t) && t.due && t.due>=from && t.due<=to).sort((a,b)=>String(a.due).localeCompare(String(b.due))).slice(0,400)
     .map(t=>tkOpen(t)
-      ? {id:t.id, no:t.no||0, t:String(t.title||"").slice(0,70), dd:t.due, k:kind(t), d:dmy(t.due).slice(0,5), p:prioOf(t), s:tkStat(t), w:(t.ppl||[])[0]||((t.depts||[])[0]||""), r:hasRem(t)}
+      ? {id:t.id, no:t.no||0, t:String(t.title||"").slice(0,70), dd:t.due, ds:tkStartOf(t), k:kind(t), d:dmy(t.due).slice(0,5), p:prioOf(t), s:tkStat(t), w:(t.ppl||[])[0]||((t.depts||[])[0]||""), r:hasRem(t)}
       : {id:t.id, no:t.no||0, t:String(t.title||"").slice(0,70), dd:t.due, k:"done", x:true, d:t.doneAt?dmy(String(t.doneAt).slice(0,10)).slice(0,5):"", p:prioOf(t), s:"הושלמה", w:t.doneBy||(t.ppl||[])[0]||"", r:false});
   // and the log's events by their date, in the same window (the calendar's 📋 chip)
   const calEv=events.filter(e=>{ const d=String(e.when||"").slice(0,10); return d>=from && d<=to; }).sort((a,b)=>String(a.when||"").localeCompare(String(b.when||""))).slice(-400)
