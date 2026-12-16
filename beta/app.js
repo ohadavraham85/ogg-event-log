@@ -2340,7 +2340,7 @@ $("#wipeAll").onclick=async()=>{
 };
 
 /* ================= version ================= */
-const APP_VER="3.96", APP_DATE="16/12/2026";
+const APP_VER="3.97", APP_DATE="16/12/2026";
 // the beta: under the chip, the version everyone has (the site's own version.txt) and the one running here
 if(BETA){ const l=$("#verMain"), paint=v=>{ l.hidden=false; l.textContent="לכולם "+(v||"?")+" · אצלי "+APP_VER;
     l.classList.toggle("diff", !!v && v!==APP_VER); l.title = !v ? "לא הצלחתי לבדוק מה יש לכולם" : v===APP_VER ? "לכולם יש את אותה גרסה" : "בבטא יש גרסה שעוד לא פורסמה לכולם"; };
@@ -5315,9 +5315,9 @@ function remTick(){
   REMS=step(REMS); remSave(step); renderTasks();
 }
 setInterval(remTick,30e3);
-/* the default reminder: every open task of mine (assigned to me, opened by me, or personal) with a due date gets 🔔 at 07:00 on
-   that day ("auto"). It moves with the due date and goes when the task is done or the date is removed. A reminder I set
-   myself is never touched; one I cancel stays cancelled for that date (a new date brings it back). */
+/* the default reminder: every open task of mine (assigned to me or my department, opened by me, or personal — whoever opened it)
+   gets 🔔 every day at 07:00 until it is done ("auto", repeating daily). It goes when the task is done. One I cancel stays
+   cancelled (until the task's due date changes); a reminder I set myself is kept as it is while the task is open. */
 const REM_AT_H=7, K_REMSKIP="ogg-rem-skip";
 function remSkipGet(){ try{ return JSON.parse(localStorage.getItem(K_REMSKIP)||"{}")||{}; }catch(e){ return {}; } }
 function remSkip(t){ const r=remOf(t.id); if(!r || !r.auto) return; const S=remSkipGet(); S[t.id]=t.due||"";
@@ -5326,8 +5326,9 @@ function remSkip(t){ const r=remOf(t.id); if(!r || !r.auto) return; const S=remS
 function remAutoWant(){
   const S=remSkipGet(), now=Date.now(), want={};
   const add=t=>{ if(S[t.id]!==undefined && S[t.id]===(t.due||"")) return;             // cancelled for this date
-    const at = tkOpen(t) && t.due ? new Date(t.due+"T"+String(REM_AT_H).padStart(2,"0")+":00").getTime() : 0;
-    want[t.id] = at>now ? {at, title:(t.priv?"🔒 ":t.no?"#"+t.no+" ":"")+(t.title||"משימה")} : null; };
+    if(!tkOpen(t)){ want[t.id]=null; return; }
+    const d=new Date(); d.setHours(REM_AT_H,0,0,0); if(d.getTime()<=now) d.setDate(d.getDate()+1);       // the next 07:00
+    want[t.id] = {at:d.getTime(), rep:"d", title:(t.priv?"🔒 ":t.no?"#"+t.no+" ":"")+(t.title||"משימה")}; };
   tasks.forEach(t=>{ if(isMine(t) || openedByMe(t)) add(t); });
   try{ privTasks().forEach(add); }catch(e){}
   // a completed task keeps no reminder at all — also one I set myself or a repeating one (by whoever completed it)
@@ -5338,8 +5339,10 @@ function remAutoEdit(want){ return L=>{ let out=L.slice();
   Object.keys(want).forEach(tid=>{ const w=want[tid], i=out.findIndex(r=>r.tid===tid), r=i>=0?out[i]:null;
     if(w && w.closed){ out=out.filter(x=>x.tid!==tid); return; }
     if(!w){ if(r && r.auto) out.splice(i,1); return; }
-    if(!r) out.push({id:newId(), tid, at:w.at, title:w.title, auto:1});
-    else if(r.auto && (r.at!==w.at || r.title!==w.title)) out[i]=Object.assign({}, r, {at:w.at, title:w.title}); });
+    if(!r) out.push({id:newId(), tid, at:w.at, rep:w.rep, title:w.title, auto:1});
+    // an automatic one that already repeats daily keeps its time (it moves on by itself after it rings); an older one-day one becomes daily
+    else if(r.auto && r.rep!==w.rep) out[i]=Object.assign({}, r, {at:w.at, rep:w.rep, title:w.title});
+    else if(r.auto && r.title!==w.title) out[i]=Object.assign({}, r, {title:w.title}); });
   return out; }; }
 var remAutoT=null;                  // var: renderTasks can run before this part of the file
 function remAutoSoon(){ clearTimeout(remAutoT); remAutoT=setTimeout(()=>{
