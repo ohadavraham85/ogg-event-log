@@ -2340,7 +2340,7 @@ $("#wipeAll").onclick=async()=>{
 };
 
 /* ================= version ================= */
-const APP_VER="3.95", APP_DATE="06/12/2026";
+const APP_VER="3.96", APP_DATE="16/12/2026";
 // the beta: under the chip, the version everyone has (the site's own version.txt) and the one running here
 if(BETA){ const l=$("#verMain"), paint=v=>{ l.hidden=false; l.textContent="לכולם "+(v||"?")+" · אצלי "+APP_VER;
     l.classList.toggle("diff", !!v && v!==APP_VER); l.title = !v ? "לא הצלחתי לבדוק מה יש לכולם" : v===APP_VER ? "לכולם יש את אותה גרסה" : "בבטא יש גרסה שעוד לא פורסמה לכולם"; };
@@ -5302,7 +5302,8 @@ $("#remOff").onclick=()=>{ if(!remFor) return; const tid=remFor.id; remSkip(remF
 $("#remClose").onclick=()=>$("#dlgRem").close();
 // the time came: on screen — a message here; app in the background without push — a device notification; otherwise the push brings it
 function remTick(){
-  const now=Date.now(), due=remList().filter(r=>r.at<=now); if(!due.length) return;
+  const now=Date.now(), closed=r=>{ const t=tasks.find(x=>x.id===r.tid); return !!t && !tkOpen(t); };
+  const due=remList().filter(r=>r.at<=now && !closed(r)); if(!due.length && !remList().some(r=>r.at<=now)) return;
   let push=false; try{ push=!!localStorage.getItem("ogg-push-token") && "Notification" in window && Notification.permission==="granted"; }catch(e){}
   if(document.hidden && CLOUD_ON && push) return;                 // the cloud sends it (and clears it)
   due.forEach(r=>{
@@ -5329,10 +5330,13 @@ function remAutoWant(){
     want[t.id] = at>now ? {at, title:(t.priv?"🔒 ":t.no?"#"+t.no+" ":"")+(t.title||"משימה")} : null; };
   tasks.forEach(t=>{ if(isMine(t) || openedByMe(t)) add(t); });
   try{ privTasks().forEach(add); }catch(e){}
+  // a completed task keeps no reminder at all — also one I set myself or a repeating one (by whoever completed it)
+  remList().forEach(r=>{ const t=tasks.find(x=>x.id===r.tid); if(t && !tkOpen(t)) want[r.tid]={closed:1}; });
   return want;
 }
 function remAutoEdit(want){ return L=>{ let out=L.slice();
   Object.keys(want).forEach(tid=>{ const w=want[tid], i=out.findIndex(r=>r.tid===tid), r=i>=0?out[i]:null;
+    if(w && w.closed){ out=out.filter(x=>x.tid!==tid); return; }
     if(!w){ if(r && r.auto) out.splice(i,1); return; }
     if(!r) out.push({id:newId(), tid, at:w.at, title:w.title, auto:1});
     else if(r.auto && (r.at!==w.at || r.title!==w.title)) out[i]=Object.assign({}, r, {at:w.at, title:w.title}); });
