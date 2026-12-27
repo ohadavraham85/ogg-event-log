@@ -312,7 +312,7 @@
   let unsubSeen=null, lastBeat=0; const seen={};
   window.teamSeen=()=>seen; window.teamMembers=()=>members; window.cloudIsAdmin=()=>role==="admin";
   function beat(force){
-    if(!started || !me || document.hidden) return;
+    if(!started || !me || document.hidden || window.OggWidgets) return;     // the hidden widget refresh is not "someone here"
     if(!force && Date.now()-lastBeat<60e3) return; lastBeat=Date.now();
     F.setDoc(F.doc(db,"presence",me),{email:me,at:F.serverTimestamp(),_upd:F.serverTimestamp(),_by:me}).catch(()=>{});
   }
