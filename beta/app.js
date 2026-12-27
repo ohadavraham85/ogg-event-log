@@ -600,6 +600,7 @@ function doSave(e){
   const wasClosed = i>=0 && !isOpen(events[i]);
   if(!isOpen(e) && !wasClosed){ e.closedAt=nowLocal(); e.closedBy=reporter()||""; }      // closed now: when and by whom
   if(isOpen(e)){ delete e.closedAt; delete e.closedBy; }
+  if(isOpen(e) && wasClosed) e.openBy=(window.cloudMe && window.cloudMe()) || reporter() || "";   // who reopened it (see reconcileTaskEvents)
   if(i>=0) events[i]=e; else events.unshift(e);
   events.sort((a,b)=>(b.when||"").localeCompare(a.when||""));
   const ts = i>=0 ? syncTaskFromEvent(e) : null;
@@ -861,13 +862,15 @@ function syncTaskFromEvent(e){
   } else return null;
   saveTasks(); return {t, prev};
 }
-// tasks whose event was reopened after they were completed: back to the open tasks. Only when the event's last change is newer than
-// the task's — an event that looks open only because this device's copy is older (the task's completion arrived before its event's,
-// or the phone was off for a while) must not reopen it: that reopened completed tasks for the whole team.
+// tasks whose event was reopened after they were completed: back to the open tasks. The device that reopens an event already
+// reopens its task at that moment (setStatus / the form), so only that same person's devices may finish the job here — and only
+// when the event's last change is newer than the task's. Every other phone just waits for the task's own update: a phone that got
+// the reopened event before the task reopened it again in its owner's name, and the whole team got "נפתחה מחדש" from them.
 function reconcileTaskEvents(){
   if(typeof isViewer==="function" && isViewer()) return;
+  const me=String((window.cloudMe && window.cloudMe()) || reporter() || "").toLowerCase(); if(!me) return;
   tasks.forEach(t=>{ if(tkOpen(t) || !t.eventId || t._del) return; const e=events.find(x=>x.id===t.eventId);
-    if(e && isOpen(e) && String(e.ts||"") > String(t.upd||"")) syncTaskFromEvent(e); });
+    if(e && isOpen(e) && String(e.openBy||"").toLowerCase()===me && String(e.ts||"") > String(t.upd||"")) syncTaskFromEvent(e); });
 }
 function reopenTask(t){
   const prev={status:t.status, doneAt:t.doneAt, doneBy:t.doneBy, log:(t.log||[]).slice()};
@@ -885,13 +888,13 @@ function undoTaskSync(s){ if(!s) return; Object.keys(s.prev).forEach(k=>{ if(s.p
 function setStatus(id, close){
   const e=events.find(x=>x.id===id); if(!e) return;
   if(!close && !isOpen(e) && !isManager()){ toast("רק מנהל יכול לפתוח מחדש אירוע שנסגר"); return; }
-  const prev={stat:e.stat, closedAt:e.closedAt, closedBy:e.closedBy, ts:e.ts};
-  if(close){ e.stat=["נסגר"]; e.closedAt=nowLocal(); e.closedBy=reporter()||""; } else { e.stat=["פתוח"]; delete e.closedAt; delete e.closedBy; }
+  const prev={stat:e.stat, closedAt:e.closedAt, closedBy:e.closedBy, ts:e.ts, openBy:e.openBy};
+  if(close){ e.stat=["נסגר"]; e.closedAt=nowLocal(); e.closedBy=reporter()||""; } else { e.stat=["פתוח"]; delete e.closedAt; delete e.closedBy; e.openBy=(window.cloudMe && window.cloudMe()) || reporter() || ""; }
   e.ts=new Date().toISOString();
   const ts=syncTaskFromEvent(e);
   persist(); afterStatus();
   toast((close?"האירוע נסגר":"האירוע נפתח מחדש")+(ts ? (close?" · המשימה סומנה כהושלמה":" · המשימה חזרה למשימות הפתוחות") : ""),{label:"ביטול",fn:()=>{
-    ["stat","closedAt","closedBy","ts"].forEach(k=>{ if(prev[k]===undefined) delete e[k]; else e[k]=prev[k]; });
+    ["stat","closedAt","closedBy","ts","openBy"].forEach(k=>{ if(prev[k]===undefined) delete e[k]; else e[k]=prev[k]; });
     undoTaskSync(ts);
     persist(); afterStatus(); toast("השינוי בוטל");
   }});
@@ -2345,7 +2348,7 @@ $("#wipeAll").onclick=async()=>{
 };
 
 /* ================= version ================= */
-const APP_VER="4.01", APP_DATE="16/12/2026";
+const APP_VER="4.02", APP_DATE="27/12/2026";
 // the beta: under the chip, the version everyone has (the site's own version.txt) and the one running here
 if(BETA){ const l=$("#verMain"), paint=v=>{ l.hidden=false; l.textContent="לכולם "+(v||"?")+" · אצלי "+APP_VER;
     l.classList.toggle("diff", !!v && v!==APP_VER); l.title = !v ? "לא הצלחתי לבדוק מה יש לכולם" : v===APP_VER ? "לכולם יש את אותה גרסה" : "בבטא יש גרסה שעוד לא פורסמה לכולם"; };
