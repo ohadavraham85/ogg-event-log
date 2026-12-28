@@ -146,7 +146,7 @@
     // Only managers read it (the rules allow nobody else), so only they see who is connected.
     if(role==="admin"){
       unsubSeen=F.onSnapshot(F.collection(db,"presence"), snap=>{
-        snap.docs.forEach(d=>{ const x=d.data({serverTimestamps:"estimate"}); if(x.email && x.at && x.at.toMillis) seen[x.email]=Math.max(seen[x.email]||0, x.at.toMillis()); });
+        snap.docs.forEach(d=>{ const x=d.data({serverTimestamps:"estimate"}); if(x.email && x.at && x.at.toMillis) seen[x.email]=Math.max(seen[x.email]||0, x.at.toMillis()); if(x.email && x.ver) vers[x.email]=String(x.ver); });
         paintMembers(); if(window.paintTeamStrip) window.paintTeamStrip();
       }, ()=>{});
       // the old place (meta/seen-<mail>) could be read by everyone: take what is there, then clear it
@@ -314,7 +314,7 @@
   function beat(force){
     if(!started || !me || document.hidden || window.OggWidgets) return;     // the hidden widget refresh is not "someone here"
     if(!force && Date.now()-lastBeat<60e3) return; lastBeat=Date.now();
-    F.setDoc(F.doc(db,"presence",me),{email:me,at:F.serverTimestamp(),_upd:F.serverTimestamp(),_by:me}).catch(()=>{});
+    F.setDoc(F.doc(db,"presence",me),{email:me,at:F.serverTimestamp(),ver:String(typeof APP_VER!=="undefined"?APP_VER:""),_upd:F.serverTimestamp(),_by:me}).catch(()=>{});
   }
   setInterval(()=>beat(true), 5*60e3);
   document.addEventListener("visibilitychange",()=>{ if(!document.hidden) beat(); });
@@ -759,10 +759,14 @@
                                           : "מנהל היומן עדיין לא הגדיר את השם שלך — בלי שם לא תקבל התראה על משימות שהוקצו לך.");
   }
   /* where a member stands: connected now / last seen / joined / invited, not in yet / not invited yet */
+  // which version each one's app runs (presence/<mail>.ver) — an old one is marked, so a manager knows whom to ask to update
+  const vers={};
+  const verNote=mail=>{ const v=mail===me ? String(typeof APP_VER!=="undefined"?APP_VER:"") : vers[mail]; if(!v) return "";
+    const cur=typeof APP_VER!=="undefined"?APP_VER:"", old=cur && parseFloat(v)<parseFloat(cur); return " · גרסה "+v+(old?" ⚠ לא מעודכן":""); };
   function memberState(m){
     const t = m.email===me ? Date.now() : seen[m.email];
-    if(t && Date.now()-t<7*60e3) return {k:"on", t:"מחובר עכשיו"};
-    if(t) return {k:"was", t:"התחבר "+(window.agoHe ? agoHe(t) : new Date(t).toLocaleString("he-IL"))};
+    if(t && Date.now()-t<7*60e3) return {k:"on", t:"מחובר עכשיו"+verNote(m.email)};
+    if(t) return {k:"was", t:"התחבר "+(window.agoHe ? agoHe(t) : new Date(t).toLocaleString("he-IL"))+(t>Date.now()-30*864e5?verNote(m.email):"")};
     if(tasks.some(x=>(x.log||[]).some(l=>l && l.mail===m.email) || x.openedMail===m.email)) return {k:"was", t:"הצטרף (עוד לא נראה מאז העדכון)"};
     if(m.invitedAt && m.invitedAt.toMillis) return {k:"inv", t:"הוזמן "+new Date(m.invitedAt.toMillis()).toLocaleDateString("he-IL")+" · עוד לא נכנס"};
     return {k:"new", t:"טרם הוזמן"};

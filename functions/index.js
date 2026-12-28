@@ -72,6 +72,20 @@ async function countDevices(mail) {
   await db.doc("members/" + mail).update({ pushDevices: n }).catch(() => {});   // only an existing member (see sendAll)
 }
 
+const AUTO_REOPEN = /^נפתחה מחדש — האירוע ביומן/;
+async function staleReopen(before, after, writer) {
+  if (!before) return false;
+  const had = new Set((before.log || []).map(l => l && l.id)), fresh = (after.log || []).filter(l => l && !had.has(l.id));
+  if (!fresh.length || !fresh.every(l => l.sys && AUTO_REOPEN.test(String(l.text || "")))) return false;
+  const done = x => x.status === "הושלמה";
+  if (!(done(before) && !done(after))) return true;                     // already open: only a repeated automatic line
+  if (!after.eventId) return false;
+  const ev = await db.doc("events/" + after.eventId).get().catch(() => null);
+  if (!ev || !ev.exists) return false;
+  const e = ev.data(), open = ((e.stat || [])[0] || "פתוח") !== "נסגר";
+  return !open || String(e._by || "").toLowerCase() !== writer;
+}
+
 exports.taskPush = onDocumentWritten({ document: "meta/{doc}", region: REGION, database: DATABASE }, async ev => {
   const before = ev.data.before.exists ? ev.data.before.data() : null;
   const after = ev.data.after.exists ? ev.data.after.data() : null;
@@ -80,6 +94,11 @@ exports.taskPush = onDocumentWritten({ document: "meta/{doc}", region: REGION, d
   const writer = String((after && after._by) || (before && before._by) || "").toLowerCase();
   if (!writer) return;
   if (before && after && JSON.stringify(clean(before)) === JSON.stringify(clean(after)) && !!before._del === !!after._del) return;
+
+  // a phone that reopened the task only because its own copy of the event looked open (an app older than 4.02, whose event arrived
+  // before the task's update, or a copy left from before the task was completed): no message. The one who really reopened the
+  // event is also the last one who wrote it; a second copy of the same automatic line is never news.
+  if (after && !after._del && await staleReopen(before, after, writer)) return;
 
   const tokens = await db.collection("push").get();
   if (tokens.empty) return;
