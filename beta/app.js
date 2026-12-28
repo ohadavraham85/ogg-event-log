@@ -2348,7 +2348,7 @@ $("#wipeAll").onclick=async()=>{
 };
 
 /* ================= version ================= */
-const APP_VER="4.02", APP_DATE="27/12/2026";
+const APP_VER="4.03", APP_DATE="28/12/2026";
 // the beta: under the chip, the version everyone has (the site's own version.txt) and the one running here
 if(BETA){ const l=$("#verMain"), paint=v=>{ l.hidden=false; l.textContent="לכולם "+(v||"?")+" · אצלי "+APP_VER;
     l.classList.toggle("diff", !!v && v!==APP_VER); l.title = !v ? "לא הצלחתי לבדוק מה יש לכולם" : v===APP_VER ? "לכולם יש את אותה גרסה" : "בבטא יש גרסה שעוד לא פורסמה לכולם"; };
@@ -3828,6 +3828,9 @@ $("#tdOk").onclick=()=>{
   if(!$("#tdLog").checked){                       // complete only — no event in the log
     Object.assign(t,{status:"הושלמה", doneAt:nowLocal(), doneBy:reporter()||"", act, upd:new Date().toISOString()});
     tkLog(t, "הושלמה"+(act?": "+act:"")+" (לא נרשם ביומן)", "", true);
+    // its event in the log, if it was reopened, is closed again too: an open event under a completed task reopened it on other phones
+    const oe=t.eventId && events.find(x=>x.id===t.eventId && isOpen(x));
+    if(oe){ oe.stat=["נסגר"]; oe.closedAt=nowLocal(); oe.closedBy=reporter()||""; oe.ts=new Date().toISOString(); delete oe.openBy; persist(); }
     const nx0 = (t.rep || (t.hrs && t.hrs.every>0)) && !t.nextId ? nextOccurrence(t) : null; if(nx0){ tasks.push(nx0); t.nextId=nx0.id; }
     $("#dlgTaskDone").close(); saveTasks(); renderTasks();
     if(nx0) toast("המשימה הושלמה · נפתחה המשימה הבאה"+(nx0.hrs && nx0.hrs.every?" ב-"+nf(nx0.hrs.base+nx0.hrs.every)+" ש'":" ליעד "+dmy(nx0.due).slice(0,5)),{label:"הצג",fn:()=>goTask(nx0.id)});
