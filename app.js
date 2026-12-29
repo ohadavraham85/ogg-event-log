@@ -2348,7 +2348,7 @@ $("#wipeAll").onclick=async()=>{
 };
 
 /* ================= version ================= */
-const APP_VER="4.03", APP_DATE="28/12/2026";
+const APP_VER="4.04", APP_DATE="29/12/2026";
 // the beta: under the chip, the version everyone has (the site's own version.txt) and the one running here
 if(BETA){ const l=$("#verMain"), paint=v=>{ l.hidden=false; l.textContent="לכולם "+(v||"?")+" · אצלי "+APP_VER;
     l.classList.toggle("diff", !!v && v!==APP_VER); l.title = !v ? "לא הצלחתי לבדוק מה יש לכולם" : v===APP_VER ? "לכולם יש את אותה גרסה" : "בבטא יש גרסה שעוד לא פורסמה לכולם"; };
@@ -2442,10 +2442,11 @@ function autoUpdate(v){
 async function checkUpdate(){
   const v=await latestVersion(); const bar=$("#updBar");
   // in the Android app, while a newer APK is offered (#apkBar at the top) this bar waits: one notice at a time
-  if(v && newer(v,APP_VER) && !$("#apkBar")){ $("#updTxt").textContent="גרסה חדשה "+v+" זמינה (יש לך "+APP_VER+")"; bar.hidden=false; }   // no automatic reload: the banner "עדכן עכשיו" waits for the user
+  if(v && newer(v,APP_VER) && !$("#apkBar")){ $("#updTxt").textContent="גרסה חדשה "+v+" — מתעדכן אוטומטית ברגע פנוי (יש לך "+APP_VER+")"; bar.hidden=false; }
   else bar.hidden=true;
-  // the Android app: its widgets need the newest site, so in the first half-minute after it opens (nothing written yet) it updates by itself
-  if(NATIVE && v && newer(v,APP_VER) && performance.now()<30e3 && quietNow()) autoUpdate(v);
+  // everyone updates by themselves (the owner's choice: a fix must reach every phone, not wait for a tap): at a quiet moment —
+  // nothing being written, no window open — the app reloads on the new version, in the same screen; the banner stays meanwhile
+  if(v && newer(v,APP_VER)) autoUpdate(v);
   return v;
 }
 $("#updGo").onclick=hardUpdate;
